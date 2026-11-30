@@ -39,7 +39,7 @@
   /** Classe une fiche à la date de référence ref (AAAA-MM-JJ).
    *  issue (facultatif) : MEL concerné ; son historique newSeen empêche qu'une nouveauté déjà annoncée
    *  pendant settings.newMaxWeeks semaines redevienne « nouveauté » lors d'une duplication. */
-  function classify(item, ref, settings, issue) {
+  function legacyClassify(item, ref, settings, issue) {
     var d = D(), s = settings || {};
     var lastDays = s.lastDays === undefined ? 7 : Math.max(0, Number(s.lastDays) || 0), newDays = s.newDays === undefined ? 7 : s.newDays;
     var r = { rubric: 'ongoing', isNew: false, isLast: false, open: false, closed: false, expired: false, soon: false, daysLeft: null, regLabel: '' };
@@ -96,6 +96,41 @@
     return r;
   }
 
+  /** V12 : dates civiles, annonce distincte de l'ouverture réelle. */
+  function publication(item, ref, settings) {
+    var d = D(), s = settings || {}, mode = item.melPublishMode || 'auto';
+    function result(state, label, include, from) { return { state: state, label: label, include: include, from: from || '' }; }
+    if (item.archived) return result('archived', 'Archivée', false);
+    if (item.regStatus === 'cancelled') return result('cancelled', 'Annulée', false);
+    if (mode === 'hidden') return result('hidden', 'Masquée du MEL', false);
+    if ((item.dateEnd || item.dateStart) && (item.dateEnd || item.dateStart) < ref) return result('expired', 'Activité passée', false);
+    if (!d.isValid(item.regStart) || !d.isValid(item.regEnd) || item.regEnd < item.regStart) return result('incomplete', 'Dates à compléter / corriger', false);
+    if (item.regEnd < ref || item.regStatus === 'closed') return result('closed', 'Inscriptions closes', false);
+    if (item.regStatus === 'full') return result('full', 'Complet', false);
+    if (item.regStatus === 'soon' && ref >= item.regStart) return result('incomplete', 'Ouverture à reprogrammer', false);
+    var lead = s.announceDays === undefined ? 7 : Math.min(365, Math.max(0, Number(s.announceDays) || 0));
+    var from = mode === 'open' ? item.regStart : mode === 'early' ? '' : d.isValid(item.melPublishFrom) ? item.melPublishFrom : d.addDays(item.regStart, -lead);
+    if (from && ref < from) return result('waiting', 'Diffusion programmée', false, from);
+    if (ref < item.regStart || item.regStatus === 'soon') return result('preview', 'À annoncer · inscriptions à venir', true, from);
+    if (!item.excludeLast && (item.forceLast || d.diffDays(item.regEnd, ref) <= (s.lastDays === undefined ? 7 : Number(s.lastDays)))) return result('last', 'Dernière chance', true, from);
+    return result('open', 'Inscriptions en cours', true, from);
+  }
+  function classify(item, ref, settings, issue) {
+    var r = legacyClassify(item, ref, settings, issue);
+    if (!issue || !issue.scheduleEnabled || item.type !== 'activity') return r;
+    settings = settings || {};
+    var p = publication(item, ref, settings), d = D();
+    r.publication = p;
+    r.isNew = false; r.isLast = false; r.open = false; r.soon = false;
+    if (!p.include) { r.rubric = ['closed','expired','cancelled','archived','full'].indexOf(p.state) >= 0 ? p.state : 'hidden'; r.closed = p.state === 'closed'; r.regLabel = p.label; return r; }
+    if (p.state === 'preview') { r.rubric = 'upcoming'; r.soon = true; r.regLabel = 'Ouverture le ' + d.fmtLong(item.regStart); return r; }
+    r.open = true; r.closed = false; r.regLabel = 'Inscriptions ouvertes';
+    r.isLast = !item.excludeLast && (p.state === 'last' || item.forceLast);
+    var age = d.diffDays(ref, item.regStart), seen = issue.newSeen && issue.newSeen[item.id];
+    r.isNew = (item.editorial === 'new' || (item.editorial === 'auto' && age >= 0 && age < (settings.newDays === undefined ? 7 : settings.newDays))) && !(seen && d.diffDays(ref, seen) >= 7 * (Number(settings.newMaxWeeks) || 2));
+    r.rubric = r.isLast ? 'last' : r.isNew ? 'new' : 'ongoing';
+    return r;
+  }
   function byDate(a, b) {
     return String(a.dateStart || '9999').localeCompare(String(b.dateStart || '9999')) || String(a.title).localeCompare(String(b.title), 'fr');
   }
@@ -118,6 +153,7 @@
     var list;
     if (o.auto === false && Array.isArray(o.ids)) list = o.ids.map(function (id) { return findItem(project, id); }).filter(function (it) { return it && !it.archived; });
     else list = itemsWith(project, ref, rubric, o.categoryId, issue).sort(rubric === 'last' ? byDeadline : byDate);
+    if (issue.scheduleEnabled && !isFrozen(issue)) list = list.filter(function (it) { return it.type !== 'activity' || classify(it, ref, project.settings, issue).rubric === rubric; });
     if (rubric === 'new') list = list.filter(function (it) { return it.type === 'activity' || it.type === 'partner' || it.type === 'info'; });
     return list;
   }
@@ -128,6 +164,7 @@
     var news = (o.newsAuto === false && Array.isArray(o.newsIds))
       ? o.newsIds.map(function (id) { return findItem(project, id); }).filter(function (it) { return it && !it.archived; })
       : project.items.filter(function (it) { var c = classify(it, ref, project.settings, issue); return !it.archived && c.isNew && !c.expired && ['full', 'closed', 'cancelled'].indexOf(c.rubric) < 0 && (it.type === 'activity' || it.type === 'partner'); }).sort(byDate);
+    if (issue.scheduleEnabled && !isFrozen(issue)) news = news.filter(function (it) { return it.type !== 'activity' || classify(it, ref, project.settings, issue).rubric === 'new'; });
     return { last: last, news: news.slice(0, 4), newsTotal: Math.max(news.length, Number(o.frozenNewsTotal) || 0) };
   }
   /** Lignes d'un programme « À venir » (automatique depuis la bibliothèque ou saisie manuelle). */
@@ -142,7 +179,7 @@
       if (o.from && it.dateStart < o.from) return false;
       if (o.to && it.dateStart > o.to) return false;
       var c = classify(it, ref, project.settings, issue);
-      return c.rubric !== 'cancelled' && c.rubric !== 'expired';
+      return issue.scheduleEnabled ? publication(it, ref, project.settings).include : c.rubric !== 'cancelled' && c.rubric !== 'expired';
     }).sort(byDate).map(function (it) {
       var c = classify(it, ref, project.settings, issue);
       return { date: it.dateStart, dateEnd: it.dateEnd, title: it.title, location: it.location, type: M().categoryName(project, it), status: c.regLabel, itemId: it.id };
@@ -181,7 +218,7 @@
     var cls = classify(it, ref, project.settings, issue);
     if (cls.rubric === 'last') return 'last';
     if (cls.rubric === 'new') return 'new';
-    if (cls.rubric === 'upcoming') return 'planning';
+    if (cls.rubric === 'upcoming') return issue && issue.scheduleEnabled && cls.soon ? 'announcements' : 'planning';
     return 'ongoing';
   }
   function enforceOrder(pages, project, issue) {
@@ -215,6 +252,7 @@
    * identifiants, choix de modèle, surcharge locale et exclusion sont conservés.
    * Les pages ajoutées manuellement restent dans le MEL. */
   function refreshPreservingEdits(project, issue) {
+    if (issue.scheduleEnabled) return refreshScheduled(project, issue);
     var generated = autoCompose(project, issue), old = (issue.pages || []).slice();
     var keyOf = pageKey;
     var used = new Set();
@@ -227,6 +265,26 @@
     return enforceOrder(pages, project, issue);
   }
 
+  /** Réconcilie sans écraser les retouches : les pages temporairement hors période sont mises en réserve. */
+  function refreshScheduled(project, issue) {
+    if (isFrozen(issue) || issue.status === 'archived') return issue.pages;
+    var generated = autoCompose(project, issue), old = (issue.pages || []).concat(issue.scheduleParked || []);
+    var used = new Set(), parked = [], pages = [];
+    var suppressed = issue.suppressed || [];
+    old.forEach(function (pg) {
+      if (used.has(pg.id)) return;
+      used.add(pg.id);
+      var key = pageKey(pg), it = pg.kind === 'item' ? findItem(project, pg.itemId) : null;
+      if (suppressed.indexOf(key) >= 0) return;
+      var shouldPark = (pg.kind === 'item' && (!it || (it.type === 'activity' && !publication(it, issue.refDate, project.settings).include))) ||
+        ((pg.kind === 'news' || pg.kind === 'last') && !selection(pg, project, issue).length) ||
+        (pg.kind === 'upcoming' && (pg.opts || {}).auto !== false && !upcomingRows(pg, project, issue).length);
+      if (shouldPark) parked.push(pg); else pages.push(pg);
+    });
+    generated.forEach(function (pg) { if (!pages.some(function (x) { return pageKey(x) === pageKey(pg); })) pages.push(pg); });
+    issue.scheduleParked = parked;
+    return enforceOrder(pages, project, issue);
+  }
   /** Compose automatiquement un numéro. opts.detailPages : une page détaillée par activité. */
   function autoCompose(project, issue, opts) {
     opts = Object.assign({ detailPages: true, upcoming: true }, opts || {});
@@ -237,7 +295,7 @@
     var of = function (rub) { return live.filter(function (it) { return cls[it.id].rubric === rub; }); };
     var pages = [M_.blankPage('cover')];
     var add = function (it) { pages.push(M_.blankPage('item', { itemId: it.id })); };
-    var eligible = function (it) { return ['expired', 'closed', 'cancelled', 'archived'].indexOf(cls[it.id].rubric) < 0; };
+    var eligible = function (it) { return issue.scheduleEnabled && it.type === 'activity' ? publication(it, ref, s).include : ['expired', 'closed', 'cancelled', 'archived'].indexOf(cls[it.id].rubric) < 0; };
     function sectionItems(sec) {
       return live.filter(function (it) {
         return eligible(it) && sectionForPage({ kind: 'item', itemId: it.id }, project, issue) === sec;
@@ -277,7 +335,7 @@
     return !!(o && o.useOverrides && o.override && Object.keys(o.override).some(function (k) { return OVERRIDE_FIELDS.indexOf(k) >= 0; }));
   }
   /** Fiche telle qu'affichée dans CE MEL : fiche source + personnalisations de la page (jamais l'inverse). */
-  function effectiveItem(page, item) {
+  function effectiveItem(page, item, issue) {
     if (!item || !hasOverrides(page)) return item;
     var ov = page.opts.override, out = Object.assign({}, item);
     OVERRIDE_FIELDS.forEach(function (k) {
@@ -286,6 +344,7 @@
       if (['title', 'subtitle', 'summary', 'description', 'highlights', 'program', 'notes', 'transport', 'lodging', 'conditions', 'regInfo', 'location', 'address', 'audience', 'carbon', 'minPart', 'maxPart', 'minAge'].indexOf(k) >= 0) out[k] = String(v === undefined || v === null ? '' : v);
       else out[k] = clone(v);
     });
+    if (issue && issue.scheduleEnabled && item.type === 'activity') ['regStart','regEnd','regStatus','forceLast','excludeLast'].forEach(function(k){out[k]=item[k];});
     out.overridden = Object.keys(ov).filter(function (k) { return OVERRIDE_FIELDS.indexOf(k) >= 0; });
     return out;
   }
@@ -366,10 +425,11 @@
    *  Pages, personnalisations, exclusions, modèles et réglages sont repris ; les rubriques sont
    *  recalculées à la nouvelle date ; les nouveautés déjà annoncées ne sont pas réannoncées
    *  au-delà de settings.newMaxWeeks semaines. Renvoie { issue, report }. */
-  function duplicateIssue(project, source, newRef) {
+  function duplicateIssue(project, source, newRef, opts) {
     var M_ = M(), d = D();
     var view = issueView(project, source);
     var is = M_.blankIssue(newRef);
+    is.scheduleEnabled = opts && opts.scheduleEnabled !== undefined ? opts.scheduleEnabled === true : source.scheduleEnabled === true;
     is.title = source.title || ''; is.numbering = !!source.numbering; is.status = 'draft'; is.sourceIssueId = source.id;
     // Historique des nouveautés : celles annoncées dans le MEL source restent datées de leur 1re annonce.
     var seen = clone(source.newSeen || {}) || {};
@@ -388,7 +448,7 @@
       return { cover: 'Couverture', news: 'Nouveautés', last: 'Dernières chances', upcoming: (pg.opts && pg.opts.title) || 'Programme' }[pg.kind] || pg.kind;
     };
     var carried = [];
-    (source.pages || []).forEach(function (pg) {
+    (source.pages || []).concat(is.scheduleEnabled ? source.scheduleParked || [] : []).forEach(function (pg) {
       var c = M_.normalizePage(clone(pg));
       c.id = M_.uid('page');
       if (c.kind === 'item') {
@@ -396,6 +456,7 @@
         if (!it) { report.removed.push({ label: labelOf(pg), reason: 'fiche supprimée de la bibliothèque' }); return; }
         if (it.archived) { report.removed.push({ label: it.title, reason: 'fiche archivée' }); return; }
         var cls = classify(it, newRef, project.settings, is);
+        if (is.scheduleEnabled && it.type === 'activity' && !publication(it, newRef, project.settings).include) { report.removed.push({ label: it.title, reason: publication(it, newRef, project.settings).label }); carried.push(c); return; }
         if (['expired', 'closed', 'cancelled'].indexOf(cls.rubric) >= 0) { report.removed.push({ label: it.title, reason: (RUBRICS[cls.rubric] || {}).label || cls.rubric }); return; }
         var before = sectionForPage(pg, view.project, view.issue), after = sectionForPage(c, project, is);
         if (before !== after) report.moved.push({ label: labelOf(c), from: before, to: after });
@@ -518,7 +579,7 @@
       var src = findItem(proj, p.itemId);
       if (!src) { out.push({ level: 'warn', msg: 'Une page référence une fiche supprimée.', pageId: p.id }); return; }
       if (!p.included) return;
-      var it = effectiveItem(p, src);
+      var it = effectiveItem(p, src, is);
       if (used[it.id]) out.push({ level: 'info', msg: '« ' + it.title + ' » apparaît plusieurs fois dans ce MEL.', pageId: p.id, itemId: it.id });
       used[it.id] = 1;
       checkItem(it, proj, ref).forEach(function (x) { if (x[0] !== 'info') out.push({ level: x[0], msg: '« ' + (it.title || 'Sans titre') + ' » : ' + x[1], pageId: p.id, itemId: it.id }); });
@@ -533,7 +594,7 @@
     return out;
   }
 
-  return { RUBRICS: RUBRICS, SECTIONS: SECTIONS, sectionForPage: sectionForPage, pageKey: pageKey, refreshPreservingEdits: refreshPreservingEdits, classify: classify, selection: selection, coverData: coverData, upcomingRows: upcomingRows, enforceOrder: enforceOrder, moveWithinSection: moveWithinSection,
+  return { publication: publication, refreshScheduled: refreshScheduled, RUBRICS: RUBRICS, SECTIONS: SECTIONS, sectionForPage: sectionForPage, pageKey: pageKey, refreshPreservingEdits: refreshPreservingEdits, classify: classify, selection: selection, coverData: coverData, upcomingRows: upcomingRows, enforceOrder: enforceOrder, moveWithinSection: moveWithinSection,
     autoCompose: autoCompose, checkItem: checkItem, duplicates: duplicates, audit: audit, validUrl: validUrl, linkOf: linkOf, findItem: findItem,
     byDate: byDate, byDeadline: byDeadline, itemsWith: itemsWith,
     OVERRIDE_FIELDS: OVERRIDE_FIELDS, effectiveItem: effectiveItem, setOverrides: setOverrides, resetOverride: resetOverride, hasOverrides: hasOverrides,

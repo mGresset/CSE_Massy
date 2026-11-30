@@ -204,8 +204,11 @@
   App.addToIssue = function (it) {
     var issue = App.ensureIssue();
     if (C.compose.isFrozen(issue)) { ui.toast('Le MEL semaine ' + issue.week + ' est publié (figé) : créez la semaine suivante ou rouvrez-le en brouillon.', 'error', 7000); return; }
+    if (issue.scheduleEnabled && it.type==='activity' && !C.compose.publication(it, issue.refDate, App.p().settings).include) {ui.toast('Activité hors période de diffusion : ajustez sa planification ou choisissez un MEL manuel.', 'error'); return;}
     if (issue.pages.some(function (pg) { return pg.itemId === it.id; })) { ui.toast('Cette fiche figure déjà dans le MEL de la semaine ' + issue.week + '.'); return; }
-    issue.pages.push(C.model.blankPage('item', { itemId: it.id }));
+    var reserved=(issue.scheduleParked||[]).find(function(pg){return pg.kind==='item'&&pg.itemId===it.id;});
+    issue.pages.push(reserved||C.model.blankPage('item', { itemId: it.id }));
+    if(reserved)issue.scheduleParked=issue.scheduleParked.filter(function(pg){return pg.id!==reserved.id;});
     issue.suppressed = (issue.suppressed || []).filter(function (k) { return k !== 'item:' + it.id; });
     issue.pages = C.compose.enforceOrder(issue.pages, App.p(), issue);
     App.save('issues');
@@ -311,13 +314,16 @@
       newMax.addEventListener('change', function () { s.newMaxWeeks = Math.max(1, Math.min(8, parseInt(newMax.value, 10) || 2)); App.save('settings'); });
       var lastDays = h('input', { type: 'number', min: 1, max: 31, value: s.lastDays });
       lastDays.addEventListener('change', function () { s.lastDays = Math.max(1, Math.min(31, parseInt(lastDays.value, 10) || 7)); App.save('settings'); });
+      var announceDays=h('input',{type:'number',min:0,max:365,value:s.announceDays});
+      announceDays.addEventListener('change',function(){s.announceDays=Math.max(0,Math.min(365,parseInt(announceDays.value,10)||0));App.save('settings');});
       var dens = ui.selectEl(C.model.DENSITIES, s.defaultDensity);
       dens.addEventListener('change', function () { s.defaultDensity = dens.value; App.save('settings'); });
       var num = h('input', { type: 'checkbox', checked: s.numbering });
       num.addEventListener('change', function () { s.numbering = num.checked; App.save('settings'); });
       section('regles', 'Règles éditoriales', [
         h('div', { class: 'cols' },
-          ui.field('Nouveauté automatique (jours après création)', newDays, { help: '0 = uniquement les fiches marquées « Nouveauté ».' }),
+          ui.field('Nouveauté automatique (jours)', newDays, { help: 'Après ouverture des inscriptions dans un MEL piloté par dates, après création dans un MEL manuel. 0 = uniquement les fiches marquées « Nouveauté ».' }),
+          ui.field('Annonce anticipée (jours avant ouverture)',announceDays,{help:'Délai par défaut du planning des activités ; 0 = à partir de l’ouverture.'}),
           ui.field('Fenêtre « Dernière semaine » (jours)', lastDays, { help: 'Clôture entre la date du MEL et J+' + s.lastDays + ' inclus.' }),
           ui.field('Durée d’annonce d’une nouveauté (semaines)', newMax, { help: 'Lors de la reprise d’un MEL, une nouveauté déjà annoncée cesse d’être « nouveauté » après ce nombre de semaines.' }),
           ui.field('Densité par défaut', dens)),

@@ -267,6 +267,7 @@
     it.conditions = (f.conditions || '').slice(0, 1500);
     it.pricing = tf.pricing;
     it.editorialStatus = 'draft';
+    it.commission = f.commission || '';
     it.sourceImport = { origin: 'vie-du-cse', filename: slide.fileName || '', slideNumber: slide.slideNumber,
       commission: f.commission || '', raw: Object.assign({}, f), importedAt: '', verified: false };
     return { item: it, warnings: warn, fields: f, slideNumber: slide.slideNumber, images: slide.images || [] };
@@ -274,7 +275,9 @@
   function matchingItem(items, proposed) {
     var title = plain(proposed && proposed.title);
     if (!title) return null;
-    return (items || []).find(function (i) { return plain(i.title) === title && (!proposed.dateStart || !i.dateStart || i.dateStart === proposed.dateStart); }) || null;
+    var matches = (items || []).filter(function (i) { return i.type === 'activity' && !i.archived && plain(i.title) === title && (!proposed.commission || !i.commission || plain(i.commission) === plain(proposed.commission)); });
+    var exact = matches.filter(function (i) { return !proposed.dateStart || !i.dateStart || i.dateStart === proposed.dateStart; });
+    return exact.length === 1 ? exact[0] : null;
   }
   async function importImages(result, slide, indexes) {
     var paths = (slide.images || []).filter(function (_, i) { return !indexes || indexes.indexOf(i) >= 0; });

@@ -103,7 +103,7 @@
       if (mode.value === 'copy' && latest) { createFrom(latest, ref.value); return; }
       var is = C.model.blankIssue(ref.value);
       is.numbering = !!p.settings.numbering;
-      if (mode.value === 'auto') is.pages = C.compose.autoCompose(p, is);
+      if (mode.value === 'auto') { is.scheduleEnabled = true; is.pages = C.compose.autoCompose(p, is); }
       else {
         var keep = p.items.filter(function (it) { return !it.archived && (it.type === 'calendar' || it.type === 'rules'); });
         is.pages = [C.model.blankPage('cover')].concat(keep.map(function (it) { return C.model.blankPage('item', { itemId: it.id }); }));
@@ -122,7 +122,7 @@
   }
   function doCreate(source, refDate) {
     var p = App.p();
-    var r = C.compose.duplicateIssue(p, source, refDate);
+    var r = C.compose.duplicateIssue(p, source, refDate, { scheduleEnabled: true });
     p.issues.push(r.issue); p.activeIssueId = r.issue.id;
     App.save('issues');
     App.go('#/mel/' + r.issue.id);
@@ -170,6 +170,7 @@
   /** Changement de statut ; « Publié » fige le MEL (instantané), « Brouillon » le rouvre. */
   App.changeIssueStatus = function (issue, status) {
     var p = App.p();
+    if(status==='published'&&!C.compose.isFrozen(issue)){App.syncSchedule(issue);var blocks=C.compose.audit(p,issue).filter(function(a){return a.level==='block';});C.templates.renderIssue(p,issue).forEach(function(r){if(r.excluded)return;r.slides.forEach(function(sl){sl.warnings.forEach(function(w){if(w.level==='block')blocks.push(w);});});});if(blocks.length){ui.toast('Publication bloquée : '+blocks.length+' problème(s). Ouvrez le contrôle final.', 'error', 8500);return Promise.resolve(false);}}
     var ask = Promise.resolve(true);
     if (status === 'published' && !C.compose.isFrozen(issue)) ask = ui.confirm('Publier et figer le MEL', 'Le MEL semaine ' + issue.week + ' sera figé tel quel : fiches, sélections, textes et photos. Les modifications ultérieures de la bibliothèque ne le changeront plus. Vous pourrez le rouvrir en brouillon si nécessaire.', 'Publier et figer');
     else if (C.compose.isFrozen(issue) && (status === 'draft' || status === 'review' || status === 'validated')) ask = ui.confirm('Rouvrir le MEL', 'Le MEL redevient modifiable et suit à nouveau la bibliothèque. L’instantané publié est conservé dans l’historique du MEL (3 derniers).', 'Rouvrir');
@@ -184,6 +185,7 @@
 
   /** Contrôle final : toutes les pages, ordre, images, validations ; retour direct à une page ; export sélectif. */
   App.finalCheckDialog = function (issue, onSelect) {
+    App.syncSchedule(issue);
     var p = App.p();
     var rendered = C.templates.renderIssue(p, issue, { all: true });
     var audit = C.compose.audit(p, issue);

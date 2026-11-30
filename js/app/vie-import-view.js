@@ -20,7 +20,7 @@
     var d = I.toDraft(Object.assign({}, slide, { fileName: fileName }), p.settings, p.categories);
     d.selected = !slide.blank && !!d.item.title;
     d.updateId = (I.matchingItem(p.items, d.item) || {}).id || '';
-    d.addToMel = true;
+    d.addToMel = false;
     d.extractedTariffs = slide.fields.tariffInfo || '';
     d.extraPhoto = null;
     d.imageChoices = (slide.images || []).map(function () { return true; });
@@ -47,6 +47,7 @@
         it[k] = u[k];
       });
       it.photos = images.refs.length ? images.refs.concat(old ? old.photos.filter(function (ref) { return images.refs.indexOf(ref) < 0; }).slice(0, 6 - images.refs.length) : []).slice(0, 6) : (old ? old.photos : []);
+      it.commission = String(d.fields.commission || it.commission || '').trim();
       it.sourceImport = Object.assign({}, u.sourceImport, { filename: res.name, slideNumber: d.slideNumber, importedAt: new Date().toISOString(), verified: true });
       it.updatedAt = new Date().toISOString();
       it.editorialStatus = 'draft'; // Validation humaine obligatoire avant diffusion.
@@ -120,15 +121,15 @@
       var file = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif' });
       file.addEventListener('change', function () { d.extraPhoto = file.files && file.files[0] || null; });
       card.appendChild(ui.field('Ajouter une photo complémentaire (facultatif)', file));
-      var possible = d.updateId && p.items.find(function (it) { return it.id === d.updateId; });
-      if (possible) {
-        var updateChoice = ui.selectEl([{ id: '', label: 'Créer une nouvelle fiche' }, { id: possible.id, label: 'Mettre à jour « ' + possible.title + ' »' }], d.updateId);
-        updateChoice.addEventListener('change', function () { d.updateId = updateChoice.value; });
-        card.appendChild(ui.field('Fiche déjà présente : que faire ?', updateChoice));
+      var existing=p.items.filter(function(it){return it.type==='activity'&&!it.archived;}).sort(function(a,b){return a.title.localeCompare(b.title,'fr');});
+      if(existing.length){
+        var updateChoice=ui.selectEl([{id:'',label:'Créer une nouvelle fiche'}].concat(existing.map(function(x){return {id:x.id,label:'Mettre à jour · '+x.title+' · '+(x.commission||C.model.categoryName(p,x)||'')+' · '+(C.dates.fmtShort(x.dateStart,true)||'date à préciser')};})),d.updateId);
+        updateChoice.addEventListener('change',function(){d.updateId=updateChoice.value;});
+        card.appendChild(ui.field('Créer ou actualiser une activité existante',updateChoice,{help:'La correspondance titre / commission / date est proposée automatiquement si elle est unique. Si la date de l’activité a changé, choisissez explicitement la fiche à actualiser.'}));
       }
       var inMel = h('input', { type: 'checkbox', checked: d.addToMel });
       inMel.addEventListener('change', function () { d.addToMel = inMel.checked; });
-      card.appendChild(h('label', { class: 'check' }, inMel, 'Ajouter la diapositive générée au MEL en cours (brouillon)'));
+      card.appendChild(h('label', { class: 'check' }, inMel, 'Ajouter au MEL en cours si la période de diffusion le permet'));
       var details = h('details', {}, h('summary', {}, 'Voir toutes les rubriques du PowerPoint, y compris les informations internes'));
       Object.keys(I.LABELS).forEach(function (key) { if (f[key]) details.appendChild(oneRow(I.LABELS[key], f[key])); });
       card.appendChild(details);
@@ -140,6 +141,8 @@
       var selected = drafts.filter(function (d) { return d.selected; });
       if (!selected.length) { ui.toast('Sélectionnez une fiche remplie.', 'error'); return; }
       if (selected.some(function (d) { return !d.item.title.trim(); })) { ui.toast('Une fiche sélectionnée n’a pas de titre.', 'error'); return; }
+      if(selected.some(function(d){return (d.item.regStart&&d.item.regEnd&&d.item.regStart>d.item.regEnd)||(d.item.dateStart&&d.item.dateEnd&&d.item.dateStart>d.item.dateEnd);})){ui.toast('Corrigez les périodes inversées avant import.','error');return;}
+      var ids=selected.map(function(d){return d.updateId;}).filter(Boolean);if(new Set(ids).size!==ids.length){ui.toast('Plusieurs diapositives visent la même fiche : choisissez une seule mise à jour.','error');return;}
       var anyFrozen = selected.some(function (d) { return d.addToMel; }) && App.activeIssue() && C.compose.isFrozen(App.activeIssue());
       if (anyFrozen) { ui.toast('Le MEL en cours est publié : créez d’abord un MEL brouillon pour y ajouter les nouvelles fiches.', 'error', 7500); return; }
       action.disabled = true; action.textContent = 'Import en cours…';
@@ -158,7 +161,8 @@
         links.appendChild(h('a', { class: 'btn', href: '#/fiche/' + e.item.id }, 'Modifier « ' + e.item.title + ' »'));
         if (e.warnings.length) holder.appendChild(h('p', { class: 'small muted' }, e.item.title + ' : ' + e.warnings.join(' · ')));
       });
-      links.appendChild(h('a', { class: 'btn primary', href: '#/mel' }, 'Vérifier le MEL et exporter'));
+      links.appendChild(h('a', { class: 'btn primary', href: '#/planning-activites' }, 'Planifier les activités et générer le MEL'));
+      links.appendChild(h('a', { class: 'btn', href: '#/mel' }, 'Vérifier le MEL et exporter'));
       holder.appendChild(links);
       ui.toast('Import terminé. Vérifiez les diapositives et validez les fiches avant publication.', 'ok', 6500);
     });

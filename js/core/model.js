@@ -144,6 +144,7 @@
       rounding: { step: 'unit', mode: 'nearest' },
       newDays: 7,
       lastDays: 7,
+      announceDays: 7,
       newMaxWeeks: 2,
       repoUrl: 'https://github.com/mGresset/CSE_Massy',
       siteUrl: 'https://mgresset.github.io/CSE_Massy/',
@@ -203,6 +204,7 @@
     out.qrCodes = bool(o.qrCodes);
     out.newDays = clampInt(o.newDays, 0, 90, d.newDays);
     out.lastDays = clampInt(o.lastDays, 1, 31, d.lastDays);
+    out.announceDays = clampInt(o.announceDays, 0, 365, d.announceDays);
     out.newMaxWeeks = clampInt(o.newMaxWeeks, 1, 8, d.newMaxWeeks);
     out.defaultDensity = oneOf(o.defaultDensity, DENSITIES, 'auto');
     out.referents = normalizeContacts(o.referents);
@@ -229,7 +231,7 @@
       summary: '', description: '', program: '', highlights: '',
       location: '', address: '',
       dateStart: '', dateEnd: '', timeStart: '', timeEnd: '',
-      regStart: '', regEnd: '', regInfo: '',
+      regStart: '', regEnd: '', regInfo: '', commission: '', melPublishFrom: '', melPublishMode: 'auto',
       contacts: [], audience: '', minAge: '', minPart: '', maxPart: '',
       notes: '', conditions: '', transport: '', lodging: '', carbon: '',
       photos: [],
@@ -277,6 +279,9 @@
     // Placement éditorial optionnel, distinct de la catégorie d'activité.
     it.melSection = oneOf(o.melSection, ['auto', 'important', 'announcements', 'planning'], 'auto');
     it.regStatus = oneOf(o.regStatus, REG_STATUS, 'auto');
+    it.commission = str(o.commission === undefined ? (o.sourceImport || {}).commission : o.commission, 120).trim();
+    it.melPublishMode = oneOf(o.melPublishMode, ['auto', 'open', 'early', 'hidden'], 'auto');
+    it.melPublishFrom = CSE.dates && CSE.dates.isValid(o.melPublishFrom) ? o.melPublishFrom : '';
     it.forceLast = bool(o.forceLast); it.excludeLast = bool(o.excludeLast);
     it.contacts = normalizeContacts(o.contacts);
     it.photos = (Array.isArray(o.photos) ? o.photos : []).map(function (p) { return str(p).trim(); }).filter(Boolean).slice(0, 6);
@@ -381,6 +386,8 @@
     is.title = str(o.title, 120);
     is.numbering = bool(o.numbering);
     is.pages = (Array.isArray(o.pages) ? o.pages : []).slice(0, 300).map(normalizePage);
+    is.scheduleEnabled = o.scheduleEnabled === true;
+    is.scheduleParked = (Array.isArray(o.scheduleParked) ? o.scheduleParked : []).slice(0, 300).map(normalizePage);
     is.suppressed = (Array.isArray(o.suppressed) ? o.suppressed : []).slice(0, 300).map(function (x) { return str(x, 150); });
     // V10 : statut éditorial du numéro, historique des nouveautés, instantané du MEL publié.
     is.status = oneOf(o.status, ['draft', 'review', 'validated', 'published', 'archived'], 'draft');

@@ -4,7 +4,7 @@
   var C = root.CSE, ui = C.ui, h = ui.h;
   var App = C.app = C.app || {};
   App.views = App.views || {};
-  App.VERSION = 'V11.1';
+  App.VERSION = 'V12';
   App.updateBrand = function(){var el=document.querySelector('.brand-text small');if(el && App.p().settings)el.textContent=App.p().settings.orgName+' · '+App.p().settings.melTitle;};
   var mainEl = function () { return document.getElementById('main'); };
 
@@ -33,7 +33,7 @@
   App.newIssue = function (ref, auto) {
     var p = App.p();
     var is = C.model.blankIssue(ref || App.defaultRefDate());
-    if (auto !== false) is.pages = C.compose.autoCompose(p, is);
+    if (auto !== false) { is.scheduleEnabled = true; is.pages = C.compose.autoCompose(p, is); }
     p.issues.push(is);
     p.activeIssueId = is.id;
     App.save('issues');
@@ -44,15 +44,17 @@
 
   /** Diapositives d'un MEL prêtes à l'export (pages incluses, dans l'ordre).
    *  opts : onlyPage (une page), pageIds (sélection), skipImages (photos explicitement écartées). */
+  App.syncSchedule = function(issue){ if (!issue || !issue.scheduleEnabled || C.compose.isFrozen(issue) || issue.status==='archived') return; var old=JSON.stringify([issue.pages,issue.scheduleParked||[]]); issue.pages=C.compose.refreshScheduled(App.p(),issue); if(old!==JSON.stringify([issue.pages,issue.scheduleParked||[]])) {issue.updatedAt=new Date().toISOString(); C.store.changed('issues');} };
   App.issueEntries = function (issue, opts) {
     opts = opts || {};
+    App.syncSchedule(issue);
     var p = App.p(), view = C.compose.issueView(p, issue), out = [];
     C.templates.renderIssue(p, issue, { skipImages: opts.skipImages }).forEach(function (r) {
       if (r.excluded) return;
       if (opts.onlyPage && r.page.id !== opts.onlyPage) return;
       if (opts.pageIds && opts.pageIds.indexOf(r.page.id) < 0) return;
       var src = r.page.kind === 'item' ? C.compose.findItem(view.project, r.page.itemId) : null;
-      var it = src ? C.compose.effectiveItem(r.page, src) : null;
+      var it = src ? C.compose.effectiveItem(r.page, src, view.issue) : null;
       r.slides.forEach(function (s) {
         out.push({ slide: s, page: r.page, item: it, issue: issue, title: it ? it.title : App.pageLabel(r.page), notes: App.notesFor(r.page, it, s) });
       });
@@ -232,7 +234,7 @@
   function doRedo() { if (C.store.redo()) ui.toast('Modification rétablie.'); else ui.toast('Rien à rétablir.'); }
 
   /* ---------- Navigation ---------- */
-  var ROUTES = { 'tableau-de-bord': 'dashboard', bibliotheque: 'library', 'import-vie-cse': 'vieImport', fiche: 'editor', mels: 'issues', mel: 'composer', modeles: 'templates', parametres: 'settings', exports: 'exports' };
+  var ROUTES = { 'tableau-de-bord': 'dashboard', bibliotheque: 'library', 'planning-activites': 'activityPlanning', 'import-vie-cse': 'vieImport', fiche: 'editor', mels: 'issues', mel: 'composer', modeles: 'templates', parametres: 'settings', exports: 'exports' };
   var currentView = null;
   function route() {
     App.updateBrand();

@@ -1,0 +1,27 @@
+# Historique CSE Studio
+
+## V12.0.0
+- Planning unifié des activités : dates, commission, recherche et filtres, simulation de diffusion et génération d'un MEL selon la date choisie.
+- Anticipation configurable, date individuelle, publication pendant la période seulement ou masquage.
+- Reprise hebdomadaire et pages hors période mises en réserve, avec préservation des personnalisations et des médias.
+- Import Vie du CSE : sélection d'une fiche à actualiser, correspondance automatique si unique, contrôle des périodes et accès au planning.
+- Blocage de la publication si erreurs bloquantes détectées.
+- README réorganisé et documentation de la version.
+
+## V11.1
+Personnalisation graphique globale et par page, bandeau remplaçable et redimensionnable, couleurs, libellés et retouches. [Notes V11.1](MISE_A_JOUR_V11_1.md)
+
+## V11
+Import structuré des activités depuis le PowerPoint Vie du CSE, tarifs et images. [Notes V11](MISE_A_JOUR_V11.md)
+
+## V10
+Reprise des MEL hebdomadaires, édition locale des diapositives, instantanés publiés, précontrôle des images. [Notes V10](MISE_A_JOUR_V10.md)
+
+## V9.x
+- [V9.6.2](MISE_A_JOUR_V9_6_2.md) : finition des fiches et export d'images.
+- [V9.6](MISE_A_JOUR_V9_6.md) : lisibilité et pagination.
+- [V9.5.2](MISE_A_JOUR_V9_5_2.md) : cartouche tarifaire.
+- [V9.5](MISE_A_JOUR_V9_5.md) : fiabilisation de la composition.
+- [V9.4.6](MISE_A_JOUR_V9_4_6.md), [V9.4.5](MISE_A_JOUR_V9_4_5.md), [V9.4.2](MISE_A_JOUR_V9_4_2.md), [V9.4.1](MISE_A_JOUR_V9_4_1.md) : alignements et tarifs.
+- [V9.4](NOTES_V9_4.md) : ordre éditorial et retouches.
+- [V9.3](NOTES_V9_3.md), [V9.2](MISE_A_JOUR_V9_2.md), [notes historiques](NOTES-VERSION.md).

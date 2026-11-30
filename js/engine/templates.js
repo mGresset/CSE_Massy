@@ -107,8 +107,9 @@
   function practicalRows(ctx, opts) {
     opts = opts || {};
     var it = ctx.item, cls = ctx.cls || {}, pr = ctx.prices, C = L().C, d = D(), rows = [];
+    if (cls.soon && it.regStart && ctx.issue && ctx.issue.scheduleEnabled) rows.push({ label: 'Ouverture des inscriptions', value: d.fmtLong(it.regStart) });
     if (it.regEnd && it.type !== 'partner' && !showLastBox(ctx)) rows.push({ label: 'Inscriptions jusqu’au', value: d.capital(d.fmtDay(it.regEnd)), short: d.fmtLong(it.regEnd) });
-    if (cls.regLabel && it.regStatus !== 'auto' && it.regStatus !== 'open') rows.push({ label: 'Inscriptions', value: cls.regLabel, color: C.lastText });
+    if (cls.regLabel && !(cls.soon && ctx.issue && ctx.issue.scheduleEnabled) && it.regStatus !== 'auto' && it.regStatus !== 'open') rows.push({ label: 'Inscriptions', value: cls.regLabel, color: C.lastText });
     if (!opts.noPrice && pr && pr.kind === 'single') rows.push({ label: pr.rows[0].label + (pr.outside !== null ? ' · ext. ' + P().money(pr.outside) : ''), value: P().money(pr.rows[0].price), color: C.purple });
     if (it.minPart || it.maxPart) rows.push({ label: 'Participants', value: [it.minPart ? 'Min. ' + it.minPart : '', it.maxPart ? 'Max. ' + it.maxPart : ''].filter(Boolean).join(' · ') });
     if (it.points && it.points.value) rows.push({ label: 'Points', value: it.points.value + ' point' + (parseFloat(String(it.points.value).replace(',', '.')) > 1 ? 's' : '') + (it.points.counter ? ' · ' + counterLabel(it.points.counter) : ''), color: C.purple });
@@ -624,6 +625,7 @@
     if (hasText(it.location)) { var r2 = b.text(it.location + (hasText(it.address) ? ' — ' + it.address : ''), 60, y, 1080, 28, { size: 19, min: 14, bold: true, color: C.muted, align: 'center', maxLines: 1, field: 'lieu', noScale: true }); y += r2.height + 4; }
     y += 6;
     var pills = [];
+    if (ctx.cls && ctx.cls.soon && ctx.issue.scheduleEnabled && it.regStart) pills.push({ t: 'Ouverture le ' + d.fmtShort(it.regStart, true), fill: C.navy });
     if (it.regEnd && !showLastBox(ctx)) pills.push({ t: 'Inscriptions jusqu’au ' + d.fmtShort(it.regEnd, true), fill: C.navy });
     if (ctx.prices.rows.length) pills.push({ t: ctx.prices.kind === 'single' ? ctx.prices.rows[0].label + ' : ' + P().money(ctx.prices.rows[0].price) : 'Dès ' + P().money(ctx.prices.rows[0].price) + ' (T1)', fill: C.purple });
     if (it.maxPart) pills.push({ t: it.maxPart + ' places', fill: C.blue });
@@ -1188,7 +1190,7 @@
   function card(b, ctx, it, x, y, w, h, urgent, n) {
     var C = L().C, d = D();
     var cat = CSE.model.categoryOf(ctx.project, it), col = cat ? cat.color : C.blue;
-    var cls = CO().classify(it, ctx.issue.refDate, ctx.settings);
+    var cls = CO().classify(it, ctx.issue.refDate, ctx.settings, ctx.issue);
     var horizontal = w / h >= 1.6;
     b.rect(x, y, w, h, { fill: C.white, stroke: C.border, sw: 1, r: 14 });
     var photo = (it.photos || [])[0];
@@ -1356,7 +1358,7 @@
     opts = opts || {};
     var sourceItem = page.kind === 'item' ? CO().findItem(project, page.itemId) : null;
     // Personnalisation propre à ce MEL (tous les champs) : la fiche source n'est jamais modifiée.
-    var item = sourceItem ? (CO().effectiveItem ? CO().effectiveItem(page, sourceItem) : sourceItem) : null;
+    var item = sourceItem ? (CO().effectiveItem ? CO().effectiveItem(page, sourceItem, issue) : sourceItem) : null;
     if (item && opts.skipImages && opts.skipImages.length) {
       // Export explicitement demandé « sans les photos non intégrables » : la composition se recalcule sans elles.
       item = Object.assign({}, item, { photos: (item.photos || []).filter(function (s) { return opts.skipImages.indexOf(s) < 0; }) });

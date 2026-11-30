@@ -19,6 +19,7 @@
       if (!issue) { renderEmpty(el); return; }
       var frozen = C.compose.isFrozen(issue);
       if (!frozen) {
+        if (issue.scheduleEnabled) App.syncSchedule(issue);
         if (!issue.pages.some(function (pg) { return pg.kind === 'cover' && !(pg.opts || {}).extraCover; })) { issue.pages.unshift(C.model.blankPage('cover')); App.save('issues'); }
         var mandatoryCover = issue.pages.find(function (pg) { return pg.kind === 'cover' && !(pg.opts || {}).extraCover; });
         if (mandatoryCover && !mandatoryCover.included) { mandatoryCover.included = true; App.save('issues'); }
@@ -74,13 +75,14 @@
       refIn.addEventListener('change', function () {
         if (!D.isValid(refIn.value)) return;
         issue.refDate = refIn.value; var w = D.isoWeek(refIn.value); issue.week = w.week; issue.year = w.year;
-        issue.pages = C.compose.enforceOrder(issue.pages, p, issue);
+        issue.pages = issue.scheduleEnabled ? C.compose.refreshScheduled(p, issue) : C.compose.enforceOrder(issue.pages, p, issue);
         App.save('issues'); App.refresh(); ui.toast('Date de référence modifiée : rubriques, échéances et ordre actualisés.');
       });
       titleIn.addEventListener('input', ui.debounce(function () { issue.title = titleIn.value.trim(); App.save('issues'); invalidate(); refreshAll(); }, 400));
       numChk.addEventListener('change', function () { issue.numbering = numChk.checked; App.save('issues'); invalidate(); refreshAll(); });
       left.appendChild(h('div', { class: 'cols' }, ui.field('Date de référence', refIn, { help: 'Lundi de diffusion en général : sert aux rubriques et J−x.' }), ui.field('Titre du MEL', titleIn)));
       left.appendChild(h('label', { class: 'check' }, numChk, 'Numéroter les pages'));
+      if (!frozen) { var sched = h('input', {type:'checkbox', checked: !!issue.scheduleEnabled}); sched.addEventListener('change', function(){ issue.scheduleEnabled = sched.checked; if(sched.checked) issue.pages = C.compose.refreshScheduled(p, issue); else { issue.pages = C.compose.enforceOrder(issue.pages.concat(issue.scheduleParked || []), p, issue); issue.scheduleParked = []; } App.save('issues'); App.refresh(); }); left.appendChild(h('label',{class:'check'},sched,'Pilotage par dates d’inscription')); left.appendChild(h('p',{class:'small muted'}, 'Les dates d’inscription proviennent de la fiche source en mode automatique. ', (issue.scheduleParked || []).length + ' page(s) en réserve · ',h('a',{href:'#/planning-activites'},'Gérer le planning'))); }
       if (!frozen) left.appendChild(h('div', { class: 'row', style: { marginBottom: '10px' } },
         h('button', { class: 'btn small', type: 'button', onclick: addPageDialog }, '+ Ajouter une page'),
         h('button', { class: 'btn small', type: 'button', onclick: regenerate, title: 'Ajoute les nouvelles fiches de la semaine sans rien effacer' }, '↻ Actualiser depuis la bibliothèque')));
@@ -530,6 +532,7 @@
 
       /* ---------- Actions ---------- */
       function regenerate() {
+        if (issue.scheduleEnabled) { issue.pages = C.compose.refreshScheduled(App.p(), issue); App.save('issues'); App.refresh(); ui.toast('MEL recalculé selon les dates. Pages hors période mises en réserve.'); return; }
         ui.confirm('Actualiser depuis la bibliothèque', 'Les nouvelles fiches de la semaine seront ajoutées et les pages rangées par rubrique.\nLes pages déjà présentes, leurs réglages, textes personnalisés, positions et exclusions sont CONSERVÉS. Rien n’est effacé (↶ pour annuler).', 'Actualiser').then(function (ok) {
           if (!ok) return;
           var previous = selected, before = issue.pages.length;
@@ -548,7 +551,9 @@
           var n = q.value.trim().toLocaleLowerCase('fr');
           App.p().items.filter(function (it) { return !it.archived && (!n || String(it.title).toLocaleLowerCase('fr').indexOf(n) >= 0); }).sort(C.compose.byDate).forEach(function (it) {
             var inMel = issue.pages.some(function (x) { return x.itemId === it.id; });
-            var c = h('input', { type: 'checkbox', checked: !!chosen[it.id] });
+            var notEligible=issue.scheduleEnabled && it.type==='activity' && !C.compose.publication(it,issue.refDate,App.p().settings).include;
+            var c = h('input', { type: 'checkbox', checked: !notEligible && !!chosen[it.id], disabled: notEligible });
+            if(notEligible) chosen[it.id]=false;
             c.addEventListener('change', function () { chosen[it.id] = c.checked; });
             var cls = C.compose.classify(it, issue.refDate, App.p().settings, issue);
             ul.appendChild(h('li', {}, h('label', {}, c, h('span', { class: 'grow' }, h('b', {}, it.title || 'Sans titre'), h('br'), h('span', { class: 'small muted' }, ui.typeLabel(it.type) + ' · ' + (C.compose.RUBRICS[cls.rubric] || {}).label + (inMel ? ' · déjà dans ce MEL' : ''))))));
@@ -571,7 +576,9 @@
           if (!ok) return;
           var ids = Object.keys(chosen).filter(function (k) { return chosen[k]; });
           if (!ids.length) return;
-          var newPages = ids.map(function (id) { return C.model.blankPage('item', { itemId: id }); });
+          var newPages = ids.filter(function(id){return !issue.pages.some(function(pg){return pg.kind==='item'&&pg.itemId===id;});}).map(function (id) { return (issue.scheduleParked||[]).find(function(pg){return pg.kind==='item'&&pg.itemId===id;}) || C.model.blankPage('item', { itemId: id }); });
+          if(!newPages.length){ui.toast('Ces fiches sont déjà dans le MEL.');return;}
+          issue.scheduleParked=(issue.scheduleParked||[]).filter(function(pg){return !newPages.some(function(x){return x.id===pg.id;});});
           issue.suppressed = (issue.suppressed || []).filter(function (k) { return newPages.every(function (pg) { return C.compose.pageKey(pg) !== k; }); });
           var pos = Math.max(0, issue.pages.findIndex(function (x) { return x.id === selected; }) + 1);
           issue.pages.splice.apply(issue.pages, [pos, 0].concat(newPages));

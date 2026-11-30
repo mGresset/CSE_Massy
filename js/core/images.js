@@ -83,7 +83,7 @@
     function designRefs(obj) { if(!obj || typeof obj!=='object')return; if(typeof obj.src==='string' && /^img:/.test(obj.src))set[obj.src]=1; Object.keys(obj).forEach(function(k){if(obj[k] && typeof obj[k]==='object')designRefs(obj[k]);}); }
     designRefs(project.settings && project.settings.appearance);
     (project.issues || []).forEach(function(is){
-      (is.pages || []).forEach(function(pg){designRefs(pg.opts && pg.opts.banner);designRefs(pg.opts && pg.opts.visualEdits);});
+      (is.pages || []).concat(is.scheduleParked || []).forEach(function(pg){designRefs(pg.opts && pg.opts.banner);designRefs(pg.opts && pg.opts.visualEdits);});
       [is.snapshot].concat(is.previousSnapshots || []).forEach(function(sn){if(!sn)return;designRefs(sn.settings && sn.settings.appearance);(sn.pages||[]).forEach(function(pg){designRefs(pg.opts && pg.opts.banner);designRefs(pg.opts && pg.opts.visualEdits);});});
     });
     return Object.keys(set);
@@ -95,7 +95,7 @@
     (project.items || []).forEach(addItem);
     (project.trash || []).forEach(function (t) { addItem(t && t.item); });
     (project.issues || []).forEach(function (is) {
-      (is.pages || []).forEach(function (pg) { var ov = pg.opts && pg.opts.override; if (ov && Array.isArray(ov.photos)) addItem({ photos: ov.photos }); });
+      (is.pages || []).concat(is.scheduleParked || []).forEach(function (pg) { var ov = pg.opts && pg.opts.override; if (ov && Array.isArray(ov.photos)) addItem({ photos: ov.photos }); });
       [is.snapshot].concat(is.previousSnapshots || []).forEach(function (sn) {
         if (!sn) return;
         (sn.items || []).forEach(addItem);
