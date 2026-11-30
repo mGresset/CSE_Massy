@@ -110,13 +110,15 @@
   B.text = function (value, x, y, w, h, o) {
     o = o || {};
     if (value === undefined || value === null || (typeof value === 'string' && !value.trim()) || (Array.isArray(value) && !value.length)) return { size: 0, height: 0, lines: 0, overflow: false };
-    if (w <= 4 || h <= 4) return { size: 0, height: 0, lines: 0, overflow: true };
-    var r = this.fitSize(value, w, h, o);
+    if (w <= 4 || h <= 4) { this.overflows.push({field:o.field||'texte'}); this.warn('Cadre de texte trop petit : '+(o.field||'texte')+'.','block','overflow'); this.warn('Agrandir le cadre : '+(o.field||'texte')+'.','block','text-bounds'); return { size: 0, height: 0, lines: 0, overflow: true }; }
+    // Mesurer exactement le texte rendu, notamment les capitales et le gras des runs.
+    var input = M().toParas(value, {bold:o.bold,bullets:o.bullets}).map(function(p){return Object.assign({},p,{runs:p.runs.map(function(run){return Object.assign({},run,{text:o.upper?String(run.text).toLocaleUpperCase('fr'):run.text,bold:!!(run.bold||o.bold)});})});});
+    var r = this.fitSize(input, w, h, o);
     var paras = r.paras.map(function (p) {
       return { runs: p.runs.map(function (run) { return { text: o.upper ? String(run.text).toLocaleUpperCase('fr') : run.text, bold: run.bold || !!o.bold, color: run.color, link: run.link }; }), bullet: p.bullet, align: p.align };
     });
     var it = { t: 'text', x: x, y: y, w: w, h: h, paras: paras, size: r.size, color: o.color || C.ink, bold: !!o.bold, align: o.align || 'left',
-      valign: o.valign || 'top', lh: o.lh || M().LINE_HEIGHT, link: o.link || '', rot: o.rot || 0, field: o.field || '', overflow: r.overflow, role: o.role || 'body' };
+      valign: o.valign || 'top', lh: o.lh || M().LINE_HEIGHT, link: o.link || '', rot: o.rot || 0, field: o.field || '', overflow: r.overflow, role: o.role || 'body', maxLines: o.maxLines || null };
     if (o.act) it.act = o.act;
     this.items.push(it);
     if (o.role !== 'label' && o.role !== 'deco' && r.size < this.minBody) this.minBody = r.size;
@@ -257,7 +259,12 @@
     var color = o.color || C.blue;
     this.rect(x, y, w, h, { fill: tint(color, 0.18) });
     this.rect(x + 10, y + 10, w - 20, h - 20, { fill: tint(color, 0.32), r: 8 });
-    if (o.label) this.text(o.label, x + 16, y + 16, w - 32, h - 32, { size: Math.min(34, Math.max(14, Math.min(w, h) / 5)), min: 11, bold: true, color: shade(color, 0.25), align: 'center', valign: 'middle', upper: true, role: 'deco', noScale: true, maxLines: 3 });
+    // Dans une vignette sans photo, éviter les mots cassés (INFORM / ATIONS).
+    // La catégorie est déjà écrite à côté de la vignette : un pictogramme vectoriel centré suffit.
+    if (o.label && w >= 28 && h >= 28) {
+      var gs=Math.min(w,h)*0.46;
+      this.glyph(CSE.icons ? CSE.icons.iconFor({name:o.label}) : 'star',x+(w-gs)/2,y+(h-gs)/2,gs,shade(color,0.2));
+    }
     return false;
   };
   /** Pile d'informations (libellé + valeur) dans un panneau. Renvoie la hauteur utilisée. */
@@ -488,8 +495,12 @@
     var out = [], texts = [];
     (slide.items || []).forEach(function (it) {
       if (it.role === 'banner') return;
-      if (it.x < -0.5 || it.y < -0.5 || it.x + it.w > W + 0.5 || it.y + it.h > H + 0.5) out.push({ level: 'warn', code: 'bounds', msg: 'Élément hors du cadre de la diapositive (' + (it.field || it.t) + ').' });
-      if (it.t === 'text' && it.paras && it.paras.length && !it.layer) texts.push({ it: it, box: inkBox(it) });
+      if (![it.x,it.y,it.w,it.h].every(Number.isFinite) || it.w <= 0 || it.h <= 0 || it.x < -0.5 || it.y < -0.5 || it.x + it.w > W + 0.5 || it.y + it.h > H + 0.5) out.push({ level: 'block', code: 'bounds', msg: 'Élément hors du cadre de la diapositive (' + (it.field || it.t) + ').' });
+      if (it.t === 'text' && it.overflow && (!it.paras || !it.paras.length)) out.push({level:'block',code:'text-bounds',field:it.field||'texte',msg:'Cadre trop petit pour afficher le texte : '+(it.field||'texte')+'.'});
+      if (it.t === 'text' && it.paras && it.paras.length) {
+        if (M().textHeight(it.paras,it.w,it.size,it.lh) > it.h + 0.5) out.push({level:'block',code:'text-bounds',field:it.field||'texte',msg:'Texte hors de son cadre : '+(it.field||'texte')+'.'});
+        if (!it.layer) texts.push({ it: it, box: inkBox(it) });
+      }
     });
     for (var i = 0; i < texts.length; i++) for (var j = i + 1; j < texts.length; j++) {
       var a = texts[i].box, b = texts[j].box;

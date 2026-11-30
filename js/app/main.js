@@ -4,7 +4,7 @@
   var C = root.CSE, ui = C.ui, h = ui.h;
   var App = C.app = C.app || {};
   App.views = App.views || {};
-  App.VERSION = 'V12';
+  App.VERSION = 'V12.1';
   App.updateBrand = function(){var el=document.querySelector('.brand-text small');if(el && App.p().settings)el.textContent=App.p().settings.orgName+' · '+App.p().settings.melTitle;};
   var mainEl = function () { return document.getElementById('main'); };
 
@@ -122,7 +122,7 @@
     return step.then(function (list) {
       if (!list) return null;
       entries = list;
-      var blocks = [], cut = [], editorial = [], checked = {};
+      var blocks = [], cut = [], editorial = [], checked = {}, geometry = [];
       entries.forEach(function (e, i) {
         var related = [];
         var pg = e.page, issue = e.issue || App.activeIssue();
@@ -136,10 +136,12 @@
           C.compose.checkItem(it, App.p(), issue ? issue.refDate : App.refDate()).forEach(function (w) { if (w[0] === 'block') blocks.push('« ' + (it.title || 'Sans titre') + ' » : ' + w[1]); });
         });
         e.slide.warnings.forEach(function (w) {
-          if (w.code === 'overflow') cut.push('Diapo ' + (i + 1) + ' « ' + e.title + ' » : ' + w.field);
+          if (w.code === 'bounds' || w.code === 'text-bounds') geometry.push('Diapo '+(i+1)+' : '+w.msg);
+          else if (w.code === 'overflow') cut.push('Diapo ' + (i + 1) + ' « ' + e.title + ' » : ' + w.field);
           else if (w.level === 'block' && w.code !== 'image') blocks.push('Diapo ' + (i + 1) + ' « ' + e.title + ' » : ' + w.msg);
         });
       });
+      if (geometry.length) { return ui.dialog({title:'Mise en page à corriger avant export',body:h('div',{},h('p',{},'Un élément dépasse de son cadre. Corrigez la diapositive dans le compositeur avant de diffuser.'),h('ul',{},geometry.map(function(g){return h('li',{},g);}))),buttons:[{label:'Revenir à la composition',value:false,kind:'primary'}]}).then(function(){return false;}); }
       if (!blocks.length && !cut.length && !editorial.length) return true;
       var msg = (editorial.length ? 'Fiches non validées pour diffusion (' + editorial.length + ') :\n• ' + editorial.slice(0, 8).join('\n• ') + (editorial.length > 8 ? '\n…' : '') + '\n\n' : '') +
         (cut.length ? 'Texte tronqué (ne tient pas, même en police minimale) :\n• ' + cut.slice(0, 8).join('\n• ') + (cut.length > 8 ? '\n…' : '') + '\n\n' : '') +
@@ -259,6 +261,10 @@
   App.route = route;
 
   function boot() {
+    var bar=document.querySelector('.appbar');
+    if(bar && typeof ResizeObserver!=='undefined') {
+      var headerObserver=new ResizeObserver(function(){document.documentElement.style.setProperty('--appbar-height',Math.ceil(bar.getBoundingClientRect().height)+'px');});headerObserver.observe(bar);
+    }
     var st = document.getElementById('saveStatus');
     C.store.onStatus(function (s, msg) {
       if (C.store.isVolatile()) { st.className = 'save-status pending'; st.textContent = 'Démonstration : rien n’est enregistré'; return; }

@@ -120,7 +120,9 @@
     if (opts.checkOverflow !== false && root.isConnected) {
       texts.forEach(function (t) {
         var inner = t.el.firstChild;
-        if (inner && inner.scrollHeight > t.el.clientHeight + 3 && !t.item.overflow) { t.el.classList.add('cse-dom-overflow'); domOverflow.push(t.item.field || 'texte'); }
+        if (inner && (inner.scrollHeight > t.el.clientHeight + 1 || inner.scrollWidth > t.el.clientWidth + 1)) {
+          t.el.classList.add('cse-dom-overflow'); domOverflow.push(t.item.field || 'texte');
+        }
       });
     }
     return { root: root, domOverflow: domOverflow };

@@ -180,7 +180,7 @@
       if (typeof e.text === 'string') v.text = str(e.text, 12000);
       if (designImage(e.src)) v.src = designImage(e.src);
       if (['cover','contain','stretch'].indexOf(e.fit) >= 0) v.fit = e.fit;
-      if (['left','center','right'].indexOf(e.align) >= 0) v.align = e.align;
+      if (['left','center','right','justify'].indexOf(e.align) >= 0) v.align = e.align;
       if (typeof e.bold === 'boolean') v.bold = e.bold;
       if (/^#[0-9a-f]{6}$/i.test(e.color)) v.color = e.color;
       ['x','y','w','h','size','fx','fy'].forEach(function (f) { if (e[f] !== '' && e[f] != null && Number.isFinite(Number(e[f]))) v[f] = Number(e[f]); });

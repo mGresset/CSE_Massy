@@ -195,14 +195,26 @@
     var max = opts.max || 20, min = Math.min(opts.min || 12, max), step = opts.step || 0.5, lh = opts.lh || LINE_HEIGHT;
     var maxLines = opts.maxLines || Infinity;
     if (!paras.length) return { paras: [], size: max, lines: 0, height: 0, overflow: false, hidden: 0 };
-    for (var size = max; size >= min - 0.001; size -= step) {
+    // Tester la borne exacte, même quand max-min n'est pas un multiple du pas.
+    // Mesurer la taille réellement exportée, et non une valeur ensuite arrondie vers le haut.
+    var candidates = [], v;
+    for (v = max; v > min + 0.001; v -= step) candidates.push(Math.floor((v + 1e-8) * 10) / 10);
+    candidates.push(min);
+    for (var i = 0; i < candidates.length; i++) {
+      var size = Math.max(min, candidates[i]);
       var n = countLines(paras, w, size);
-      if (n * size * lh <= h + 0.5 && n <= maxLines) return { paras: paras, size: round1(size), lines: n, height: n * size * lh, overflow: false, hidden: 0 };
+      if (n * size * lh <= h + 0.5 && n <= maxLines && w >= size * SAFETY) return { paras: paras, size: size, lines: n, height: n * size * lh, overflow: false, hidden: 0 };
     }
-    // Débordement : on tronque à la taille minimale, en le signalant.
-    var capacity = Math.max(1, Math.min(maxLines, Math.floor((h + 0.5) / (min * lh))));
+    // Un cadre trop petit ne peut pas accueillir même une ligne : aucun texte hors cadre.
+    // Le contenu original reste intact dans la fiche et le contrôle signale le défaut.
+    var capacity = Math.max(0, Math.min(maxLines, Math.floor((h + 0.5) / (min * lh))));
+    if (!capacity || w < min * SAFETY) return { paras: [], size: min, lines: 0, height: 0, overflow: true, hidden: Math.max(1, plain(paras).split(/\s+/).length), original: paras };
     var res = truncate(paras, w, min, capacity);
-    return { paras: res.paras, size: min, lines: capacity, height: capacity * min * lh, overflow: true, hidden: res.hiddenWords, original: paras };
+    // La reconstruction du dernier mot et les points de suspension ne doivent jamais ajouter une ligne.
+    while (capacity > 0 && (textHeight(res.paras, w, min, lh) > h + 0.5 || countLines(res.paras,w,min) > maxLines)) {
+      capacity--; res = capacity ? truncate(paras,w,min,capacity) : {paras:[],hiddenWords:Math.max(1,plain(paras).split(/\s+/).length)};
+    }
+    return { paras: res.paras, size: min, lines: countLines(res.paras,w,min), height: textHeight(res.paras,w,min,lh), overflow: true, hidden: res.hiddenWords, original: paras };
   }
   function round1(x) { return Math.round(x * 10) / 10; }
   /** Reconstruit des runs à partir de lignes de jetons (couleurs, liens et gras conservés). */

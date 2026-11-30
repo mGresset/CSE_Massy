@@ -59,7 +59,7 @@
      if(it.t==='text'){
        var ta=h('textarea',{rows:4,value:textOf(it)});ta.value=textOf(it);var size=input('number',it.size,function(v){commit(key,match,{size:Number(v)});},{min:10,max:64,step:0.5});
        panel.appendChild(ui.field('Texte',ta));panel.appendChild(button('Appliquer le texte',function(){commit(key,match,{text:ta.value});}));
-       panel.appendChild(h('div',{class:'cols'},ui.field('Taille cible (px de diapositive)',size),ui.field('Alignement',select(['left','center','right'],it.align||'left',function(v){commit(key,match,{align:v});})),ui.field('Couleur du texte',input('color',it.color||'#1F2937',function(v){commit(key,match,{color:v});}))));
+       panel.appendChild(h('div',{class:'cols'},ui.field('Taille cible (px de diapositive)',size),ui.field('Alignement',select([{id:'left',label:'À gauche'},{id:'center',label:'Centré'},{id:'right',label:'À droite'},{id:'justify',label:'Justifié'}],it.align||'left',function(v){commit(key,match,{align:v});})),ui.field('Couleur du texte',input('color',it.color||'#1F2937',function(v){commit(key,match,{color:v});}))));
        var bold=h('input',{type:'checkbox',checked:it.bold,onchange:function(e){commit(key,match,{bold:e.currentTarget.checked});}});panel.appendChild(h('label',{class:'check'},bold,'Gras'));
      }else if(it.t==='image'){
        panel.appendChild(importControls(function(ref){commit(key,match,{src:ref});},false));

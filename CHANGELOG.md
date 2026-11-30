@@ -1,5 +1,12 @@
 # Historique CSE Studio
 
+## V12.1.0 — Finition graphique et contrôle de mise en page
+- Navigation responsive, cartes et champs fluides, alignements de tableaux, boutons et badges avec retour à la ligne.
+- Mesure des capitales et du gras avant composition ; ajustement jusqu’à la borne minimale exacte et détection des cadres trop petits.
+- Contrôle horizontal et vertical du rendu HTML, garde-fous d’export, alignement justifié dans l’éditeur, pictogrammes de remplacement.
+- 27 suites de tests, audit Chromium isolé de 40 combinaisons écran/largeur et 28 diapositives ; export de contrôle des 13 modèles.
+- README et guide de mise à jour actualisés.
+
 ## V12.0.0
 - Planning unifié des activités : dates, commission, recherche et filtres, simulation de diffusion et génération d'un MEL selon la date choisie.
 - Anticipation configurable, date individuelle, publication pendant la période seulement ou masquage.

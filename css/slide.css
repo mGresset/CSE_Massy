@@ -28,3 +28,11 @@
 .cse-frame.pickable [data-field]{cursor:pointer}
 .cse-frame.pickable [data-field]:hover{outline:2px solid rgba(98,54,201,.55);outline-offset:2px;border-radius:2px}
 .cse-print .cse-frame.pickable [data-field]:hover{outline:none}
+
+/* V12.1 : le cadre reste une limite physique ; le moteur et le contrôle DOM
+   signalent tout texte non contenu. Ne pas réduire la police en CSS indépendamment du PPTX. */
+.cse-text{overflow:hidden;min-width:0;min-height:0}
+.cse-text-inner{flex:0 0 auto;min-width:0;max-width:100%}
+.cse-text.cse-overflow,.cse-text.cse-dom-overflow{outline:2px dashed #e03131;outline-offset:1px}
+.cse-print .cse-text.cse-overflow,.cse-print .cse-text.cse-dom-overflow{outline:none}
+.cse-p{overflow-wrap:anywhere;word-break:normal}
