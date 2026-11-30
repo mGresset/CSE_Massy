@@ -1,3 +1,15 @@
+# CSE Studio V11 — Import intelligent du PowerPoint « Vie du CSE »
+
+**Version V11.** À partir du modèle commun de réunion des commissions, importer les diapositives « Fiche d’activité » de fichiers `.pptm`/`.pptx`, extraire les rubriques et les images, vérifier les données, puis générer des fiches et des diapositives MEL modifiables dans CSE Studio.
+
+- **Guide, limites et tests V11 :** [MISE_A_JOUR_V11.md](MISE_A_JOUR_V11.md)
+- **Menu de l’application :** `Importer PPTX` (`#/import-vie-cse`).
+- L’import **ne reproduit pas** le template de réunion. Il produit les diapositives de **diffusion CSE** à partir de ses données.
+- Le modèle fourni est vierge : une fiche remplie sera nécessaire pour valider l’extraction en conditions réelles.
+- L’ajout automatique direct dans Canva n’est pas encore activé ; les exports PPTX restent importables dans Canva.
+
+---
+
 # CSE Studio V10 — MEL hebdomadaire du CSE Thales LAS Massy
 
 **Version actuelle : V10 (7 novembre 2026).** Application statique pour GitHub Pages : bibliothèque de fiches, composition du MEL hebdomadaire en dix rubriques fixes, édition de toutes les diapositives, export PowerPoint modifiable (importable dans Canva), sauvegardes JSON avec photos. Les données V6 à V9.6.2 sont reprises sans perte.

@@ -33,7 +33,7 @@
 
       el.appendChild(h('div', { class: 'page-head' },
         h('div', {}, h('h1', {}, 'Tableau de bord'), h('p', { class: 'lead' }, 'Préparez les fiches, composez le MEL de la semaine et exportez un PowerPoint modifiable pour Canva.')),
-        h('div', { class: 'btn-group' }, App.undoButtons(), h('button', { class: 'btn', type: 'button', onclick: newItemDialog }, '+ Nouvelle fiche'), h('a', { class: 'btn', href: '#/mels' }, 'Mes MEL'), h('a', { class: 'btn primary', href: '#/mel' }, 'Composer le MEL'))));
+        h('div', { class: 'btn-group' }, App.undoButtons(), h('button', { class: 'btn', type: 'button', onclick: newItemDialog }, '+ Nouvelle fiche'), h('a', { class: 'btn', href: '#/import-vie-cse' }, 'Importer PPTX'), h('a', { class: 'btn', href: '#/mels' }, 'Mes MEL'), h('a', { class: 'btn primary', href: '#/mel' }, 'Composer le MEL'))));
 
       if (p.migration && !p.migration.dismissed) {
         el.appendChild(h('div', { class: 'alert info' },
@@ -127,7 +127,7 @@
       var p = App.p(), ref = App.refDate();
       el.appendChild(h('div', { class: 'page-head' },
         h('div', {}, h('h1', {}, 'Bibliothèque des fiches'), h('p', { class: 'lead' }, 'Chaque fiche est saisie une fois et réutilisée dans tous les MEL. Statuts calculés au ' + D.fmtLong(ref) + ' (date du MEL en cours).')),
-        h('div', { class: 'btn-group' }, h('button', { class: 'btn primary', type: 'button', onclick: newItemDialog }, '+ Nouvelle fiche'))));
+        h('div', { class: 'btn-group' }, h('button', { class: 'btn primary', type: 'button', onclick: newItemDialog }, '+ Nouvelle fiche'), h('a', { href: '#/import-vie-cse', class: 'btn' }, 'Importer depuis la Vie du CSE'))));
       var q = h('input', { type: 'search', value: libState.q, placeholder: 'Titre, lieu, description…', 'aria-label': 'Rechercher' });
       var typeSel = ui.selectEl([{ id: '', label: 'Tous les types' }].concat(C.model.TYPES), libState.type);
       var catSel = ui.selectEl([{ id: '', label: 'Toutes les catégories' }].concat(p.categories.map(function (c) { return { id: c.id, label: c.name }; })), libState.cat);

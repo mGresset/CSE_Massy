@@ -452,3 +452,19 @@ button:disabled{opacity:.48;cursor:not-allowed}
 .pages-col .pg .ops{grid-template-columns:repeat(2,24px)}
 .photo .badge{max-width:calc(100% - 8px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .photo .badge.first{top:auto;bottom:auto;top:26px;left:4px;right:auto;background:var(--navy)}
+
+/* V11 · Import des activités depuis les présentations de commissions */
+.vie-import-upload{max-width:780px;margin:12px 0 20px}
+.vie-import-upload input[type=file]{min-height:44px;width:100%}
+.vie-import-list{display:grid;grid-template-columns:1fr;gap:14px}
+.vie-import-card{padding:22px;display:grid;gap:12px}
+.vie-import-card h2{margin:0 0 5px;font-size:1.13rem}
+.vie-import-fields{align-items:end;column-gap:14px;row-gap:8px}
+.vie-import-fields .field{min-width:0}
+.vie-import-fields input{width:100%;min-width:0}
+.vie-import-data-row{display:flex;gap:16px;justify-content:space-between;border-bottom:1px solid #E6EAF0;padding:7px 0;font-size:13px}
+.vie-import-data-row strong{flex:0 0 38%;color:#243C6C}
+.vie-import-data-row span{min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;flex:1}
+.vie-import-card details{border:1px solid #DFE5F0;border-radius:10px;padding:12px}
+.vie-import-card details summary{font-weight:600;cursor:pointer}
+@media (max-width:850px){.vie-import-fields{grid-template-columns:1fr}.vie-import-card{padding:12px}.vie-import-data-row{display:block}}

@@ -4,7 +4,7 @@
   var C = root.CSE, ui = C.ui, h = ui.h;
   var App = C.app = C.app || {};
   App.views = App.views || {};
-  App.VERSION = 'V10';
+  App.VERSION = 'V11';
   var mainEl = function () { return document.getElementById('main'); };
 
   App.p = function () { return C.store.get(); };
@@ -229,7 +229,7 @@
   function doRedo() { if (C.store.redo()) ui.toast('Modification rétablie.'); else ui.toast('Rien à rétablir.'); }
 
   /* ---------- Navigation ---------- */
-  var ROUTES = { 'tableau-de-bord': 'dashboard', bibliotheque: 'library', fiche: 'editor', mels: 'issues', mel: 'composer', modeles: 'templates', parametres: 'settings', exports: 'exports' };
+  var ROUTES = { 'tableau-de-bord': 'dashboard', bibliotheque: 'library', 'import-vie-cse': 'vieImport', fiche: 'editor', mels: 'issues', mel: 'composer', modeles: 'templates', parametres: 'settings', exports: 'exports' };
   var currentView = null;
   function route() {
     var raw = location.hash.replace(/^#\/?/, '').split('?')[0];
