@@ -77,7 +77,7 @@
     var rep = {};
     return C.cloudSync.syncItems(p, api, { role: role, embed: embed, intern: intern }).then(function (r1) {
       rep.items = r1;
-      return C.cloudSync.syncDocs(p, api, { role: role });
+      return C.cloudSync.syncDocs(p, api, { role: role, exportDesignMedia:C.images.exportMap, importDesignMedia:C.images.importMap });
     }).then(function (r2) {
       rep.docs = r2;
       p.cloud = p.cloud || {}; p.cloud.lastSync = new Date().toISOString();

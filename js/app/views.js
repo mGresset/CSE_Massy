@@ -303,6 +303,7 @@
         text('repoUrl', 'Dépôt GitHub du site', { type: 'url' }),
         text('footerNote', 'Mention en bas de chaque diapositive (facultatif)')
       ]);
+      section('apparence', 'Identité graphique et diapositives', [App.design.settingsPanel(s, function(){App.save('settings');})]);
       // Règles éditoriales
       var newDays = h('input', { type: 'number', min: 0, max: 90, value: s.newDays });
       newDays.addEventListener('change', function () { s.newDays = Math.max(0, Math.min(90, parseInt(newDays.value, 10) || 0)); App.save('settings'); });

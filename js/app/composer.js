@@ -97,7 +97,7 @@
       function invalidate() { memo = {}; }
       function pageKey(pg, v) {
         var it = pg.kind === 'item' ? C.compose.findItem(v.project, pg.itemId) : null;
-        return JSON.stringify([pg, it, v.issue.refDate, v.issue.numbering, v.issue.newSeen, it ? C.model.categoryOf(v.project, it) : null]);
+        return JSON.stringify([pg, it, v.issue.refDate, v.issue.numbering, v.issue.newSeen, v.project.settings, it ? C.model.categoryOf(v.project, it) : null]);
       }
       function slidesOf(pg, number) {
         var v = view();
@@ -317,6 +317,7 @@
         var inc = h('input', { type: 'checkbox', checked: pg.included, disabled: isMainCover(pg) });
         inc.addEventListener('change', function () { if (isMainCover(pg)) return; pg.included = inc.checked; App.save('issues'); refreshAll(); });
         card.appendChild(h('label', { class: 'check' }, inc, 'Inclure dans le MEL exporté'));
+        card.appendChild(h('button',{class:'btn',type:'button',onclick:function(){App.design.pageDialog(pg, function(){delete memo[pg.id];return issue.numbering ? slidesOf(pg,firstNumber(pg)) : slidesOf(pg);}, function(){App.save('issues');pageChanged(pg,true);});}},'Personnalisation graphique avancée'));
         (OPTS[pg.kind] || function () { })(card, pg);
       }
       function changed() { App.save('issues'); var pg = currentPage(); if (pg) { delete memo[pg.id]; } drawCenter(); drawList(); }

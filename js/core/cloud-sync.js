@@ -207,12 +207,17 @@
     var role = opts.role, report = { pulled: 0, pushed: 0, conflicts: [], savedCopies: [], errors: [] };
     project.cloud = project.cloud || {};
     var meta = project.cloud.docs = project.cloud.docs || {};
+    function withDesignMedia(payload, scope) {
+      if (!opts.exportDesignMedia || !CSE.images || !CSE.images.designRefsOf) return payload;
+      var media = opts.exportDesignMedia(CSE.images.designRefsOf(scope));
+      return Object.keys(media).length ? Object.assign({}, payload, { designMedia: media }) : payload;
+    }
     function localDocs() {
-      var docs = { settings: { kind: 'settings', payload: { settings: project.settings, categories: project.categories } } };
+      var docs = { settings: { kind: 'settings', payload: withDesignMedia({ settings: project.settings, categories: project.categories }, {settings:project.settings}) } };
       project.issues.forEach(function (is) {
         // Copie locale de récupération : visible dans Composer le MEL, jamais publiée sans décision.
         if (is.cloudConflict && is.cloudConflict.localOnly) return;
-        docs['issue:' + is.id] = { kind: 'issue', payload: is };
+        docs['issue:' + is.id] = { kind: 'issue', payload: withDesignMedia(is,{issues:[is]}) };
       });
       return docs;
     }
@@ -233,11 +238,14 @@
               preserveDocumentConflict(project, row, loc, report);
               report.conflicts.push(row.id === 'settings' ? 'Paramètres' : 'MEL ' + (loc.payload && loc.payload.week));
             }
-            applyDoc(project, row);
-            var updated = localDocs()[row.id];
-            meta[row.id] = { version: row.version, hash: fnv(JSON.stringify(updated ? updated.payload : row.payload)) };
-            report.pulled++;
-            return;
+            var media = row.payload && row.payload.designMedia;
+            return Promise.resolve(media && opts.importDesignMedia ? opts.importDesignMedia(media) : null).then(function(){
+              var clean = Object.assign({},row,{payload:Object.assign({},row.payload)});delete clean.payload.designMedia;
+              applyDoc(project, clean);
+              var updated = localDocs()[row.id];
+              meta[row.id] = { version: row.version, hash: fnv(JSON.stringify(updated ? updated.payload : row.payload)) };
+              report.pulled++;
+            });
           }
           if (localChanged && mayWrite(row.kind, role)) {
             return api(DOC + '?id=eq.' + encodeURIComponent(row.id) + '&version=eq.' + row.version + '&select=id,version', { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ payload: loc.payload }) })

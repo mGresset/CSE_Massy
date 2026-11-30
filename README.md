@@ -1,3 +1,5 @@
+> **V11.1** — Identité graphique personnalisable (bandeau, couleurs, libellés et retouches par page). Voir [MISE_A_JOUR_V11_1.md](MISE_A_JOUR_V11_1.md).
+
 # CSE Studio V11 — Import intelligent du PowerPoint « Vie du CSE »
 
 **Version V11.** À partir du modèle commun de réunion des commissions, importer les diapositives « Fiche d’activité » de fichiers `.pptm`/`.pptx`, extraire les rubriques et les images, vérifier les données, puis générer des fiches et des diapositives MEL modifiables dans CSE Studio.

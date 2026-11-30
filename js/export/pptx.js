@@ -122,18 +122,18 @@
     }
     if (it.t === 'path') {
       // Pictogramme : forme libre (custGeom), mêmes points que le SVG de l'aperçu.
-      var k = it.w / (it.vb || 24) / PX, pts = [];
+      var k = it.w / (it.vb || 24) / PX, ky = it.h / (it.vb || 24) / PX, pts = [];
       (it.d || []).forEach(function (c) {
-        if (c[0] === 'M') pts.push({ x: c[1] * k, y: c[2] * k, moveTo: true });
-        else if (c[0] === 'L') pts.push({ x: c[1] * k, y: c[2] * k });
-        else if (c[0] === 'Q') pts.push({ x: c[3] * k, y: c[4] * k, curve: { type: 'quadratic', x1: c[1] * k, y1: c[2] * k } });
+        if (c[0] === 'M') pts.push({ x: c[1] * k, y: c[2] * ky, moveTo: true });
+        else if (c[0] === 'L') pts.push({ x: c[1] * k, y: c[2] * ky });
+        else if (c[0] === 'Q') pts.push({ x: c[3] * k, y: c[4] * ky, curve: { type: 'quadratic', x1: c[1] * k, y1: c[2] * ky } });
         else if (c[0] === 'Z') pts.push({ close: true });
       });
       slide.addShape(pptx.ShapeType.custGeom, Object.assign({}, g, { points: pts, fill: { color: hex(it.fill) }, line: { type: 'none' } }));
       return Promise.resolve();
     }
     if (it.t === 'image') {
-      if (it.role === 'banner') return Promise.resolve(); // déjà dans le masque
+      if (it.role === 'banner' && it.src === BANNER_SRC && Math.abs(it.h-CSE.layout.BANNER_H)<0.001 && it.fit === 'stretch') return Promise.resolve(); // masque par défaut
       return prepareImage(it.src, it.w, it.h, it.fit, images, it.fx, it.fy).then(function (data) {
         slide.addImage(Object.assign({}, g, { data: data, altText: it.alt || '' }));
       }).catch(function (err) {
@@ -152,26 +152,27 @@
     }
     return Promise.resolve();
   }
+  function standardBanner(it) { return it.role==='banner' && it.src===BANNER_SRC && Math.abs(it.h-CSE.layout.BANNER_H)<0.001 && it.fit==='stretch'; }
   /** Construit un fichier PPTX. entries = [{slide: layout, title, notes}] */
   function build(entries, meta) {
     meta = meta || {};
     if (!G.PptxGenJS) return Promise.reject(Error('Bibliothèque PowerPoint absente : vérifier le dossier vendor/.'));
-    return banner().then(function (bd) {
+    var hasStandard = entries.some(function(e){return e.slide.items.some(standardBanner);});
+    return (hasStandard ? banner() : Promise.resolve(null)).then(function (bd) {
       var pptx = new G.PptxGenJS();
       pptx.layout = 'LAYOUT_WIDE';
       pptx.author = meta.author || 'CSE THALES LAS MASSY';
-      pptx.company = 'CSE THALES LAS MASSY';
+      pptx.company = meta.author || 'CSE THALES LAS MASSY';
       pptx.title = meta.title || 'MEL du CSE';
-      pptx.subject = 'Généré avec CSE Studio V10';
+      pptx.subject = 'Généré avec CSE Studio V11.1';
       pptx.lang = 'fr-FR';
-      pptx.defineSlideMaster({ title: 'CSE_MEL', background: { color: 'FFFFFF' }, objects: [{ image: { x: 0, y: 0, w: inch(1200), h: inch(CSE.layout.BANNER_H), data: bd } }] });
+      if (hasStandard) pptx.defineSlideMaster({ title: 'CSE_MEL', background: { color: 'FFFFFF' }, objects: [{ image: { x: 0, y: 0, w: inch(1200), h: inch(CSE.layout.BANNER_H), data: bd } }] });
       var warnings = [], images = {};
       var chain = Promise.resolve();
       entries.forEach(function (e, idx) {
         chain = chain.then(function () {
-          var slide = pptx.addSlide({ masterName: 'CSE_MEL' });
-          var hasBanner = e.slide.items.some(function (it) { return it.role === 'banner'; });
-          if (!hasBanner) slide.background = { color: 'FFFFFF' };
+          var slide = e.slide.items.some(standardBanner) ? pptx.addSlide({ masterName: 'CSE_MEL' }) : pptx.addSlide();
+          slide.background = { color: 'FFFFFF' };
           var seq = Promise.resolve();
           e.slide.items.forEach(function (it) { seq = seq.then(function () { return addItem(pptx, slide, it, images, warnings, e.title || 'diapositive ' + (idx + 1)); }); });
           return seq.then(function () { if (e.notes) slide.addNotes(e.notes); if (meta.onProgress) meta.onProgress(idx + 1, entries.length); });
@@ -183,15 +184,15 @@
   /** Contrôle d'intégrité du fichier produit : nombre de diapositives et de médias réellement
    *  présents dans ppt/media (une photo annoncée doit y figurer, jamais un cadre gris). */
   function verify(data, entries) {
-    var expectedImages = 0;
-    entries.forEach(function (e) { e.slide.items.forEach(function (it) { if (it.t === 'image' && it.role !== 'banner') expectedImages++; }); });
+    var expectedImages = 0, hasStandard = false;
+    entries.forEach(function (e) { e.slide.items.forEach(function (it) { if (standardBanner(it)) hasStandard=true; else if (it.t === 'image') expectedImages++; }); });
     if (!G.JSZip) return Promise.resolve({ slides: entries.length, expectedImages: expectedImages, media: null, ok: true });
     return G.JSZip.loadAsync(data).then(function (zip) {
       var names = Object.keys(zip.files);
       var slides = names.filter(function (n) { return /^ppt\/slides\/slide\d+\.xml$/.test(n); }).length;
       var media = names.filter(function (n) { return /^ppt\/media\//.test(n) && !zip.files[n].dir; }).length;
       // + 1 : le bandeau officiel, placé une seule fois dans le masque.
-      return { slides: slides, expectedImages: expectedImages, media: media, ok: slides === entries.length && media >= expectedImages + 1 };
+      return { slides: slides, expectedImages: expectedImages, media: media, ok: slides === entries.length && media >= expectedImages + (hasStandard ? 1 : 0) };
     });
   }
   function toBlob(entries, meta) {

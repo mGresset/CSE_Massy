@@ -468,3 +468,7 @@ button:disabled{opacity:.48;cursor:not-allowed}
 .vie-import-card details{border:1px solid #DFE5F0;border-radius:10px;padding:12px}
 .vie-import-card details summary{font-weight:600;cursor:pointer}
 @media (max-width:850px){.vie-import-fields{grid-template-columns:1fr}.vie-import-card{padding:12px}.vie-import-data-row{display:block}}
+
+/* V11.1 — éditeur graphique : aperçu fixe pendant les réglages. */
+dialog:has(.design-dialog){max-width:min(1280px,calc(100vw - 32px))}
+.design-dialog{width:100%;min-width:0}.design-workspace{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px;align-items:start;margin:12px 0}.design-preview{position:sticky;top:0;min-width:0;background:#fff}.design-choice select{width:100%;max-width:100%}.design-import{border:1px dashed var(--line);border-radius:8px;padding:8px;margin:8px 0}.design-import .row input{flex:1;min-width:0}.design-dialog .row{flex-wrap:wrap}@media(max-width:850px){.design-workspace{grid-template-columns:1fr}.design-preview{position:static}}

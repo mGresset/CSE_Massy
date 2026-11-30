@@ -1376,7 +1376,7 @@
       b.text('Fiche introuvable (supprimée de la bibliothèque).', 80, 300, 1040, 80, { size: 26, color: L().C.red, align: 'center', valign: 'middle' });
       b.warn('Cette page référence une fiche supprimée : retirer la page ou restaurer la fiche depuis la corbeille.', 'block');
       b.footer({});
-      return [b.result({ templateId: 'missing' })];
+      return [applyAppearance(b.result({ templateId: 'missing' }), settings, page, 0, opts)];
     }
     function run(dens) { return RENDER[tid](Object.assign({}, base, { density: dens === 'auto' ? 'normal' : dens })); }
     var slides = run(density);
@@ -1395,6 +1395,7 @@
     }
     // Pagination interne : numéros successifs ; contrôles géométriques de chaque diapositive.
     slides.forEach(function (s, i) {
+      applyAppearance(s, settings, page, i, opts);
       s.templateId = tid; s.pageId = page.id; s.part = slides.length > 1 ? i + 1 : 0; s.parts = slides.length;
       if (opts.pageNumber) s.pageNumber = opts.pageNumber + i;
       L().auditSlide(s).forEach(function (w) { if (!s.warnings.some(function (x) { return x.msg === w.msg; })) s.warnings.push(w); });
@@ -1409,6 +1410,73 @@
       slides[0].warnings.push({ level: 'warn', code: 'suggest-split', msg: 'Conseil : choisir « Texte long : automatique » pour publier tout le texte lisiblement.' });
     }
     return slides;
+  }
+  /** V11.1 : personnalisation commune au rendu Web et PPTX. Ne change pas les données métier. */
+  function visualText(it) { return (it.paras || []).map(function (p) { return (p.bullet ? '• ' : '') + p.runs.map(function (r) { return r.text; }).join(''); }).join('\n'); }
+  function visualMatch(it) {
+    var value = it.t + '|' + (it.field || it.role || '') + '|' + (it.t === 'text' ? visualText(it) : it.t === 'image' ? it.src : [it.x,it.y,it.w,it.h,it.fill].join(','));
+    var n = 2166136261; for (var i = 0; i < value.length; i++) n = Math.imul(n ^ value.charCodeAt(i), 16777619);
+    return (n >>> 0).toString(16);
+  }
+  function applyAppearance(slide, settings, page, part, opts) {
+    var a = M().normalizeAppearance(settings.appearance), po = page.opts || {}, b = po.banner ? M().normalizeBanner(po.banner) : a.banner;
+    var edits = M().normalizeVisualEdits(po.visualEdits), skip = opts.skipImages || [], oldH = L().BANNER_H;
+    if (skip.indexOf(b.src) >= 0) b = Object.assign({}, b, {visible:false});
+    var bh = b.visible ? b.height : 0, factor = (645 - bh) / (645 - oldH), used = {};
+    function mapY(y) { return y >= 645 ? y : bh + (y - oldH) * factor; }
+    function refit(it, value, max) {
+      var min = Math.min(max, Math.max(10, Math.min(it.size, it.role === 'body' ? 15 : 12)));
+      var f = Mx().fit(value, it.w, it.h, {max:max,min:min,bold:it.bold,lh:it.lh});
+      it.paras = f.paras; it.size = f.size; it.overflow = f.overflow;
+      if (f.overflow) { slide.overflow = true; slide.warnings.push({level:'block',code:'overflow',field:it.field || 'élément personnalisé',msg:'Texte personnalisé trop long : ajuster son cadre ou raccourcir.'}); }
+    }
+    function labelReplace(t) {
+      var keys = Object.keys(a.labels).sort(function (x,y) {return y.length-x.length;});
+      for(var i=0;i<keys.length;i++){var k=keys[i]; var low=t.toLocaleLowerCase('fr'), kl=k.toLocaleLowerCase('fr'); if(low===kl || low.indexOf(kl+' :')===0 || low.indexOf(kl+' ·')===0 || low.indexOf(kl+' →')===0) {var replacement=a.labels[k];return (t===t.toLocaleUpperCase('fr')?replacement.toLocaleUpperCase('fr'):replacement)+t.slice(k.length);}}
+      return t;
+    }
+    function recolor(c){return typeof c==='string' && a.colors[c.toUpperCase()] || c;}
+    slide.items = slide.items.filter(function(it, idx){
+      var key=part+':'+idx, sig=visualMatch(it), e=edits[key];
+      it.editKey=key; it.editMatch=sig;
+      if(it.role==='banner') {
+        if(!b.visible) return false;
+        it.src=b.src;it.h=bh;it.fit=b.fit;it.fx=b.fx;it.fy=b.fy;
+      } else if(!b.visible && idx===1 && it.t==='rect' && it.x===0 && it.w===1200 && Math.abs(it.y-oldH)<0.01) {return false;} else if (bh!==oldH && it.y>=oldH-0.01 && it.y<645) { var end=mapY(it.y+it.h);it.y=mapY(it.y);it.h=end-it.y; }
+      ['fill','stroke','color'].forEach(function(k){if(it[k])it[k]=recolor(it[k]);});
+      if(it.t==='text') {
+        var changed=false;
+        it.paras.forEach(function(p){p.runs.forEach(function(r){var t=labelReplace(r.text);if(t!==r.text){r.text=t;changed=true;}if(r.color)r.color=recolor(r.color);});});
+        if(changed)refit(it,it.paras,it.size);
+      }
+      if(e && it.role!=='banner') {
+        used[key]=true;
+        if(e.match!==sig) {slide.warnings.push({level:'warn',code:'visual-stale',msg:'Une personnalisation graphique ne correspond plus à son élément d’origine ; vérifiez-la dans l’éditeur avancé.'});}
+        else {
+          if(e.hidden)return false;
+          ['x','y','w','h'].forEach(function(k){if(e[k]!==undefined)it[k]=e[k];});
+          it.x=Math.max(0,Math.min(1199,it.x));it.y=Math.max(0,Math.min(674,it.y));it.w=Math.max(1,Math.min(1200-it.x,it.w));it.h=Math.max(1,Math.min(675-it.y,it.h));
+          if(it.t==='text'){
+            if(e.align)it.align=e.align;if(e.bold!==undefined){it.bold=e.bold;it.paras.forEach(function(p){p.runs.forEach(function(r){r.bold=e.bold;});});}
+            if(e.color){it.color=e.color;it.paras.forEach(function(p){p.runs.forEach(function(r){delete r.color;});});}
+            var value=e.text!==undefined?e.text:it.paras;
+            if(e.text!==undefined || e.size!==undefined || e.bold!==undefined || ['w','h'].some(function(k){return e[k]!==undefined;}))refit(it,value,Math.max(10,Math.min(64,e.size!==undefined?e.size:it.size)));
+          } else if(it.t==='image') {if(e.src)it.src=e.src;if(e.fit)it.fit=e.fit;if(e.fx!==undefined)it.fx=Math.max(0,Math.min(100,e.fx));if(e.fy!==undefined)it.fy=Math.max(0,Math.min(100,e.fy));}
+          else if(e.color)it.fill=e.color;
+        }
+      }
+      if(it.t==='image'){
+        if(skip.indexOf(it.src)>=0)return false;
+        var status=L().imageStatus(it.src);if(status!=='ready' && !slide.warnings.some(function(w){return w.code==='image'&&w.src===it.src;}))slide.warnings.push({level:'block',code:'image',src:it.src,status:status,msg:'Image personnalisée non intégrable : réimportez le fichier.'});
+      }
+      return true;
+    });
+    // Les lignes décoratives peuvent croiser un texte déplacé manuellement : ne pas masquer ce défaut.
+    slide.items.filter(function(it){return it.t==='text' && edits[it.editKey] && edits[it.editKey].match===it.editMatch;}).forEach(function(it){
+      var ink=L().inkBox(it);if(slide.items.some(function(sh){return sh.t==='rect' && sh.fill && sh.h<=8 && sh.w>=30 && Math.min(sh.x+sh.w,ink.x+ink.w)-Math.max(sh.x,ink.x)>4 && Math.min(sh.y+sh.h,ink.y+ink.h)-Math.max(sh.y,ink.y)>0.5;}))slide.warnings.push({level:'warn',code:'visual-overlap',msg:'Un texte personnalisé croise une ligne décorative : ajustez sa position ou masquez la ligne.'});
+    });
+    Object.keys(edits).forEach(function(k){if(k.indexOf(part+':')===0&&!used[k])slide.warnings.push({level:'warn',code:'visual-stale',msg:'Un élément personnalisé n’est plus présent. Vérifiez ou réinitialisez l’éditeur avancé.'});});
+    return slide;
   }
   /** Rend tout le MEL (pages incluses), avec numérotation facultative.
    *  Un MEL publié (figé) est rendu à partir de son instantané : une modification ultérieure

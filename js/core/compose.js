@@ -318,7 +318,7 @@
   function issueView(project, issue) {
     if (!isFrozen(issue)) return { project: project, issue: issue, frozen: false };
     var snap = issue.snapshot;
-    var proj = Object.assign({}, project, { items: snap.items || [], categories: snap.categories || project.categories, settings: Object.assign({}, project.settings, snap.settings || {}) });
+    var proj = Object.assign({}, project, { items: snap.items || [], categories: snap.categories || project.categories, settings: Object.assign({}, project.settings, snap.settings || {}, { appearance: M().normalizeAppearance(snap.settings && snap.settings.appearance) }) });
     return { project: proj, issue: Object.assign({}, issue, { pages: snap.pages || issue.pages, newSeen: snap.newSeen || issue.newSeen }), frozen: true };
   }
   /** Identifiants des fiches utilisées par un MEL (pages, mosaïques, couverture, programmes automatiques). */

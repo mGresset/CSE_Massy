@@ -78,9 +78,20 @@
   }
   /** Images réellement utilisées par un projet : fiches, corbeille, personnalisations de pages
    *  et instantanés des MEL publiés (un MEL figé doit rester exportable avec ses photos). */
+  function designRefsOf(project) {
+    var set = {};
+    function designRefs(obj) { if(!obj || typeof obj!=='object')return; if(typeof obj.src==='string' && /^img:/.test(obj.src))set[obj.src]=1; Object.keys(obj).forEach(function(k){if(obj[k] && typeof obj[k]==='object')designRefs(obj[k]);}); }
+    designRefs(project.settings && project.settings.appearance);
+    (project.issues || []).forEach(function(is){
+      (is.pages || []).forEach(function(pg){designRefs(pg.opts && pg.opts.banner);designRefs(pg.opts && pg.opts.visualEdits);});
+      [is.snapshot].concat(is.previousSnapshots || []).forEach(function(sn){if(!sn)return;designRefs(sn.settings && sn.settings.appearance);(sn.pages||[]).forEach(function(pg){designRefs(pg.opts && pg.opts.banner);designRefs(pg.opts && pg.opts.visualEdits);});});
+    });
+    return Object.keys(set);
+  }
   function refsOf(project) {
     var set = {};
     function addItem(it) { if (!it) return; (it.photos || []).forEach(function (p) { if (/^img:/.test(p)) set[p] = 1; }); }
+    designRefsOf(project).forEach(function(ref){set[ref]=1;});
     (project.items || []).forEach(addItem);
     (project.trash || []).forEach(function (t) { addItem(t && t.item); });
     (project.issues || []).forEach(function (is) {
@@ -227,6 +238,6 @@
       });
     }).then(function (blob) { return importBlob(blob, {}); });
   }
-  return { init: init, put: put, putTemp: putTemp, url: url, has: has, remove: remove, refsOf: refsOf, exportMap: exportMap, importMap: importMap, usage: usage,
+  return { init: init, put: put, putTemp: putTemp, url: url, has: has, remove: remove, refsOf: refsOf, designRefsOf: designRefsOf, exportMap: exportMap, importMap: importMap, usage: usage,
     importFile: importFile, importBlob: importBlob, importUrl: importUrl, compress: compress, hash: hash, status: status, gc: gc, sniff: sniff, probe: probe };
 });

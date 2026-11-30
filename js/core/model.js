@@ -132,6 +132,7 @@
   function defaultSettings() {
     return {
       orgName: 'CSE THALES LAS MASSY',
+      appearance: { banner: defaultBanner(), colors: {}, labels: {} },
       melTitle: 'MEL DU CSE',
       portalUrl: PORTAL,
       canvaUrl: CANVA,
@@ -154,9 +155,42 @@
       mentions: { calendar: '* Jours et horaires susceptibles de changer en fonction de l’actualité.', upcoming: 'Programmation prévisionnelle : les dates et modalités peuvent évoluer.' }
     };
   }
+  function defaultBanner() { return { src: 'assets/bandeau-cse.jpg', height: 176.25, fit: 'stretch', fx: 50, fy: 50, visible: true }; }
+  function designImage(v) {
+    v = str(v).trim();
+    return /^(img:[a-z0-9_-]+|assets\/[a-z0-9_./-]+)$/i.test(v) && v.indexOf('..') < 0 || /^data:image\/(png|jpeg|webp|gif);base64,[a-z0-9+/=]+$/i.test(v) ? v : '';
+  }
+  function numberRange(v, min, max, fallback) { var n = Number(v); return v !== '' && v != null && Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback; }
+  function normalizeBanner(raw) {
+    var o = isObj(raw) ? raw : {}, d = defaultBanner();
+    return { src: designImage(o.src) || d.src, height: numberRange(o.height, 35, 176.25, d.height), fit: oneOf(o.fit, ['stretch', 'cover', 'contain'], d.fit), fx: numberRange(o.fx, 0, 100, 50), fy: numberRange(o.fy, 0, 100, 50), visible: o.visible !== false };
+  }
+  function normalizeAppearance(raw) {
+    var o = isObj(raw) ? raw : {}, colors = {}, labels = {};
+    Object.keys(isObj(o.colors) ? o.colors : {}).slice(0, 40).forEach(function (k) { if (/^#[0-9a-f]{6}$/i.test(k) && /^#[0-9a-f]{6}$/i.test(o.colors[k])) colors[k.toUpperCase()] = o.colors[k].toUpperCase(); });
+    Object.keys(isObj(o.labels) ? o.labels : {}).slice(0, 80).forEach(function (k) { if (k && k.length <= 160 && k !== '__proto__' && k !== 'constructor' && k !== 'prototype') labels[k] = str(o.labels[k], 200); });
+    return { banner: normalizeBanner(o.banner), colors: colors, labels: labels };
+  }
+  function normalizeVisualEdits(raw) {
+    var result = {};
+    Object.keys(isObj(raw) ? raw : {}).slice(0, 500).forEach(function (k) {
+      var e = raw[k]; if (!/^\d+:\d+$/.test(k) || !isObj(e) || typeof e.match !== 'string') return;
+      var v = { match: str(e.match, 120), hidden: e.hidden === true };
+      if (typeof e.text === 'string') v.text = str(e.text, 12000);
+      if (designImage(e.src)) v.src = designImage(e.src);
+      if (['cover','contain','stretch'].indexOf(e.fit) >= 0) v.fit = e.fit;
+      if (['left','center','right'].indexOf(e.align) >= 0) v.align = e.align;
+      if (typeof e.bold === 'boolean') v.bold = e.bold;
+      if (/^#[0-9a-f]{6}$/i.test(e.color)) v.color = e.color;
+      ['x','y','w','h','size','fx','fy'].forEach(function (f) { if (e[f] !== '' && e[f] != null && Number.isFinite(Number(e[f]))) v[f] = Number(e[f]); });
+      result[k] = v;
+    });
+    return result;
+  }
   function normalizeSettings(s) {
     var d = defaultSettings(), o = isObj(s) ? s : {};
     var out = Object.assign({}, d, o);
+    out.appearance = normalizeAppearance(o.appearance);
     out.rates = Array.from({ length: 10 }, function (_, i) {
       var v = Array.isArray(o.rates) ? Number(o.rates[i]) : NaN;
       return Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : d.rates[i];
@@ -324,6 +358,8 @@
       if (r.itemId) row.itemId = str(r.itemId, 80);
       return row;
     });
+    if (p.opts.banner) p.opts.banner = normalizeBanner(p.opts.banner);
+    if (p.opts.visualEdits) p.opts.visualEdits = normalizeVisualEdits(p.opts.visualEdits);
     if (p.opts.override !== undefined && !isObj(p.opts.override)) delete p.opts.override;
     return p;
   }
@@ -399,6 +435,7 @@
     REG_STATUS: REG_STATUS, COUNTERS: COUNTERS, DENSITIES: DENSITIES, DEFAULT_STATUSES: DEFAULT_STATUSES, PAGE_KINDS: PAGE_KINDS,
     CAL_STATES: CAL_STATES, calendarDay: calendarDay, hoursFromLabel: hoursFromLabel, cycleCalendarDay: cycleCalendarDay,
     uid: uid, slug: slug, defaultCategories: defaultCategories, normalizeCategories: normalizeCategories, defaultSettings: defaultSettings,
+    defaultBanner: defaultBanner, normalizeBanner: normalizeBanner, normalizeAppearance: normalizeAppearance, normalizeVisualEdits: normalizeVisualEdits,
     normalizeSettings: normalizeSettings, normalizeContacts: normalizeContacts, blankItem: blankItem, normalizeItem: normalizeItem,
     blankPage: blankPage, normalizePage: normalizePage, blankIssue: blankIssue, normalizeIssue: normalizeIssue,
     blankProject: blankProject, normalizeProject: normalizeProject, categoryOf: categoryOf, categoryName: categoryName

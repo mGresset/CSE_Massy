@@ -4,7 +4,8 @@
   var C = root.CSE, ui = C.ui, h = ui.h;
   var App = C.app = C.app || {};
   App.views = App.views || {};
-  App.VERSION = 'V11';
+  App.VERSION = 'V11.1';
+  App.updateBrand = function(){var el=document.querySelector('.brand-text small');if(el && App.p().settings)el.textContent=App.p().settings.orgName+' · '+App.p().settings.melTitle;};
   var mainEl = function () { return document.getElementById('main'); };
 
   App.p = function () { return C.store.get(); };
@@ -12,6 +13,7 @@
     var is = kind === 'issues' ? App.activeIssue() : null;
     if (is) is.updatedAt = new Date().toISOString();
     C.store.changed(kind);
+    if(kind==='settings')App.updateBrand();
     updateUndo();
   };
   App.go = function (hash) { if (location.hash === hash) route(); else location.hash = hash; };
@@ -148,11 +150,12 @@
       var t0 = Date.now();
       return C.pptx.toBlob(entries.map(function (e) { return { slide: e.slide, title: e.title, notes: e.notes }; }), {
         title: fileName.replace(/\.pptx$/, ''),
+        author: App.p().settings.orgName,
         onProgress: function (n, total) { if (btn) btn.textContent = 'Génération ' + n + '/' + total + '…'; }
       }).then(function (r) {
         ui.download(r.blob, fileName);
         var c = r.check;
-        var verified = c && c.media !== null ? ' Vérifié : ' + c.slides + ' diapositive(s), ' + (c.media - 1) + ' photo(s) intégrée(s) + bandeau.' : '';
+        var verified = c && c.media !== null ? ' Vérifié : ' + c.slides + ' diapositive(s), ' + c.media + ' fichier(s) image intégré(s).' : '';
         ui.toast('PowerPoint « ' + fileName + ' » créé en ' + Math.max(1, Math.round((Date.now() - t0) / 100) / 10) + ' s.' + verified, c && !c.ok ? 'error' : 'ok', 8000);
         if (c && !c.ok) ui.toast('Contrôle du fichier : nombre de médias inattendu (' + c.media + ' pour ' + c.expectedImages + ' photo(s)). Vérifiez le PowerPoint avant diffusion.', 'error', 10000);
       }).catch(function (e) { console.error(e); ui.toast('Export interrompu : ' + e.message, 'error', 10000); })
@@ -232,6 +235,7 @@
   var ROUTES = { 'tableau-de-bord': 'dashboard', bibliotheque: 'library', 'import-vie-cse': 'vieImport', fiche: 'editor', mels: 'issues', mel: 'composer', modeles: 'templates', parametres: 'settings', exports: 'exports' };
   var currentView = null;
   function route() {
+    App.updateBrand();
     var raw = location.hash.replace(/^#\/?/, '').split('?')[0];
     var parts = raw.split('/').map(decodeURIComponent);
     var name = parts[0] || document.body.dataset.defaultRoute || 'tableau-de-bord';
