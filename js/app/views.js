@@ -5,7 +5,7 @@
   App.views = App.views || {};
   var D = C.dates;
 
-  function itemSlides(it, opts) { return C.templates.renderItem(it, App.p(), Object.assign({ refDate: App.refDate() }, opts || {})); }
+  function itemSlides(it, opts) { return C.templates.renderItem(it, App.p(), Object.assign({ refDate: App.refDate(), issue: App.activeIssue() }, opts || {})); }
   function newItemDialog() {
     var body = h('div', { class: 'grid cols-2' });
     return ui.dialog({
@@ -24,7 +24,7 @@
     render: function (el) {
       var p = App.p(), issue = App.activeIssue(), ref = issue ? issue.refDate : App.defaultRefDate();
       var live = p.items.filter(function (it) { return !it.archived; });
-      var cls = {}; live.forEach(function (it) { cls[it.id] = C.compose.classify(it, ref, p.settings); });
+      var cls = {}; live.forEach(function (it) { cls[it.id] = C.compose.classify(it, ref, p.settings, App.activeIssue()); });
       var last = live.filter(function (it) { return cls[it.id].rubric === 'last'; }).sort(C.compose.byDeadline);
       var news = live.filter(function (it) { return cls[it.id].isNew && !cls[it.id].expired && ['full', 'closed', 'cancelled'].indexOf(cls[it.id].rubric) < 0; });
       var audit = C.compose.audit(p, issue);
@@ -44,7 +44,7 @@
       if (!p.items.length) {
         el.appendChild(h('div', { class: 'card', style: { marginBottom: '14px' } },
           h('h2', {}, 'Bienvenue dans CSE Studio'),
-          h('p', {}, 'Saisissez chaque activité une seule fois dans la bibliothèque : le MEL de chaque semaine se compose ensuite automatiquement (nouveautés, dernières chances, activités en cours, programmes, règlement en fin de MEL).'),
+          h('p', {}, 'Créez une fiche ou importez les activités de votre commission. Le planning vous indiquera celles à diffuser vendredi.'),
           h('div', { class: 'btn-group' },
             h('button', { class: 'btn primary', type: 'button', onclick: newItemDialog }, 'Créer une première fiche'),
             h('button', { class: 'btn', type: 'button', onclick: function () { App.loadDemo(); } }, 'Charger la démonstration (fictive)'),
@@ -57,13 +57,13 @@
         var mon = D.isoWeekMonday(issue.week, issue.year);
         heroBody.appendChild(h('div', {},
           h('h2', {}, 'MEL en préparation · semaine ' + issue.week),
-          h('p', { class: 'muted', style: { margin: '0 0 10px' } }, 'Semaine du ' + D.fmtRange(mon, D.addDays(mon, 4)).replace(/^Du /, '') + ' · date de référence ' + D.fmtLong(issue.refDate) + ' · ' + included + ' page(s) incluse(s)'),
+          h('p', { class: 'muted', style: { margin: '0 0 10px' } }, 'Semaine du ' + D.fmtRange(mon, D.addDays(mon, 4)).replace(/^Du /, '') + ' · diffusion le ' + D.fmtLong(issue.refDate) + ' · ' + included + ' page(s) incluse(s)'),
           h('div', { class: 'row' }, h('a', { class: 'btn primary', href: '#/mel' }, 'Ouvrir le compositeur'),
             h('button', { class: 'btn', type: 'button', title: 'Le MEL actuel reste intact', onclick: function () { App.duplicateIssueDialog(issue); } }, '⧉ Créer la semaine suivante'),
             h('button', { class: 'btn', type: 'button', onclick: function (e) { App.exportIssue(issue, e.currentTarget); } }, '↓ Exporter le MEL (.pptx)'))));
       } else {
         heroBody.appendChild(h('div', {}, h('h2', {}, 'Aucun MEL en préparation'), h('p', { class: 'muted' }, 'Créez le MEL de la semaine : il sera composé automatiquement à partir de la bibliothèque.'),
-          h('button', { class: 'btn primary', type: 'button', onclick: function () { App.newIssueDialog(); } }, 'Créer le MEL de la semaine ' + D.isoWeek(App.defaultRefDate()).week)));
+          h('button', { class: 'btn primary', type: 'button', onclick: function () { App.newIssueDialog(); } }, 'Créer le MEL de la semaine ' + D.isoWeek(App.defaultWeek()).week)));
       }
       var heroThumb = h('div');
       if (issue) {
@@ -77,12 +77,12 @@
         h('a', { href: '#/bibliotheque', class: 'workflow-step' },
           h('span', { class: 'workflow-number' }, '1'),
           h('span', {}, h('b', {}, 'Préparer les fiches'), h('small', {}, 'Créer ou actualiser les activités et informations'))),
-        h('a', { href: '#/mel', class: 'workflow-step' },
+        h('a', { href: '#/planning-activites', class: 'workflow-step' },
           h('span', { class: 'workflow-number' }, '2'),
-          h('span', {}, h('b', {}, 'Composer le MEL'), h('small', {}, 'Vérifier l’ordre, personnaliser les pages'))),
-        h('a', { href: '#/exports', class: 'workflow-step' },
+          h('span', {}, h('b', {}, 'Planifier la diffusion'), h('small', {}, 'Choisir la semaine et vérifier les inscriptions'))),
+        h('a', { href: '#/mel', class: 'workflow-step' },
           h('span', { class: 'workflow-number' }, '3'),
-          h('span', {}, h('b', {}, 'Sauvegarder & publier'), h('small', {}, 'Conserver une copie JSON et exporter le PowerPoint')))));
+          h('span', {}, h('b', {}, 'Relire et exporter'), h('small', {}, 'Contrôler les diapositives et créer le PowerPoint')))));
 
       el.appendChild(h('div', { class: 'kpis' },
         kpi(live.length, 'fiches actives'), kpi(news.length, 'nouveautés'), kpi(last.length, 'dernières chances (J−' + p.settings.lastDays + ')'),
@@ -118,7 +118,7 @@
   };
 
   /* =============== BIBLIOTHÈQUE =============== */
-  var libState = { q: '', type: '', cat: '', rubric: '', status: '', archived: false, sort: 'date' };
+  var libState = { q: '', commission: '', type: '', cat: '', rubric: '', status: '', archived: false, sort: 'date' };
   App.views.library = {
     title: 'Bibliothèque',
     render: function (el) {
@@ -127,15 +127,17 @@
       var p = App.p(), ref = App.refDate();
       el.appendChild(h('div', { class: 'page-head' },
         h('div', {}, h('h1', {}, 'Bibliothèque des fiches'), h('p', { class: 'lead' }, 'Chaque fiche est saisie une fois et réutilisée dans tous les MEL. Statuts calculés au ' + D.fmtLong(ref) + ' (date du MEL en cours).')),
-        h('div', { class: 'btn-group' }, h('button', { class: 'btn primary', type: 'button', onclick: newItemDialog }, '+ Nouvelle fiche'), h('a', { href: '#/import-vie-cse', class: 'btn' }, 'Importer depuis la Vie du CSE'))));
+        App.canCreate() && h('div', { class: 'btn-group' }, h('button', { class: 'btn primary', type: 'button', onclick: newItemDialog }, '+ Nouvelle fiche'), h('a', { href: '#/import-vie-cse', class: 'btn' }, 'Importer un PowerPoint'))));
       var q = h('input', { type: 'search', value: libState.q, placeholder: 'Titre, lieu, description…', 'aria-label': 'Rechercher' });
       var typeSel = ui.selectEl([{ id: '', label: 'Tous les types' }].concat(C.model.TYPES), libState.type);
+      var commissions = Array.from(new Set(p.items.map(function (it) { return it.commission; }).filter(Boolean))).sort();
+      var comSel = ui.selectEl([{ id: '', label: 'Toutes les commissions' }].concat(commissions.map(function (name) { return { id: name, label: name }; })), libState.commission);
       var catSel = ui.selectEl([{ id: '', label: 'Toutes les catégories' }].concat(p.categories.map(function (c) { return { id: c.id, label: c.name }; })), libState.cat);
       var rubSel = ui.selectEl([{ id: '', label: 'Toutes les rubriques' }].concat(Object.keys(C.compose.RUBRICS).filter(function (k) { return k !== 'archived'; }).map(function (k) { return { id: k, label: C.compose.RUBRICS[k].label }; })), libState.rubric);
       var stSel = ui.selectEl([{ id: '', label: 'Toutes validations' }, { id: 'draft', label: 'Brouillons' }, { id: 'review', label: 'À relire' }, { id: 'approved', label: 'Validées' }], libState.status);
       var sortSel = ui.selectEl([{ id: 'date', label: 'Date de l’activité' }, { id: 'deadline', label: 'Date limite' }, { id: 'updated', label: 'Dernière modification' }, { id: 'title', label: 'Titre' }], libState.sort);
       var arch = h('input', { type: 'checkbox', checked: libState.archived });
-      var bar = h('div', { class: 'toolbar' }, ui.field('Rechercher', q, { className: 'grow' }), ui.field('Type', typeSel), ui.field('Catégorie', catSel), ui.field('Rubrique', rubSel), ui.field('Validation', stSel), ui.field('Trier par', sortSel),
+      var bar = h('div', { class: 'toolbar' }, ui.field('Rechercher', q, { className: 'grow' }), ui.field('Type', typeSel), ui.field('Commission', comSel), ui.field('Catégorie', catSel), ui.field('Rubrique', rubSel), ui.field('Validation', stSel), ui.field('Trier par', sortSel),
         h('label', { class: 'check', style: { marginBottom: '8px' } }, arch, 'Afficher les archives'));
       el.appendChild(bar);
       var count = h('p', { class: 'muted small' });
@@ -143,14 +145,15 @@
       var list = h('div', { class: 'cards' });
       el.appendChild(list);
       function draw() {
-        libState.q = q.value; libState.type = typeSel.value; libState.cat = catSel.value; libState.rubric = rubSel.value; libState.status = stSel.value; libState.archived = arch.checked; libState.sort = sortSel.value;
+        libState.commission = comSel.value; libState.q = q.value; libState.type = typeSel.value; libState.cat = catSel.value; libState.rubric = rubSel.value; libState.status = stSel.value; libState.archived = arch.checked; libState.sort = sortSel.value;
         var needle = libState.q.trim().toLocaleLowerCase('fr');
         var items = p.items.filter(function (it) {
+          if (comSel.value && it.commission !== comSel.value) return false;
           if (it.archived && !libState.archived) return false;
           if (libState.type && it.type !== libState.type) return false;
           if (libState.cat && it.categoryId !== libState.cat) return false;
           if (libState.status && it.editorialStatus !== libState.status) return false;
-          if (libState.rubric && C.compose.classify(it, ref, p.settings).rubric !== libState.rubric) return false;
+          if (libState.rubric && C.compose.classify(it, ref, p.settings, App.activeIssue()).rubric !== libState.rubric) return false;
           if (needle && [it.title, it.subtitle, it.location, it.summary, it.description].join(' ').toLocaleLowerCase('fr').indexOf(needle) < 0) return false;
           return true;
         });
@@ -161,31 +164,32 @@
         items.forEach(function (it) { list.appendChild(card(it)); });
       }
       function card(it) {
-        var cls = C.compose.classify(it, ref, p.settings);
-        var thumb = h('div', { class: 'thumb', role: 'link', tabindex: '0', 'aria-label': 'Modifier ' + it.title, onclick: function () { App.go('#/fiche/' + it.id); }, onkeydown: function (e) { if (e.key === 'Enter') App.go('#/fiche/' + it.id); } });
+        var cls = C.compose.classify(it, ref, p.settings, App.activeIssue());
+        var thumb = h('div', { class: 'thumb', role: 'link', tabindex: '0', 'aria-label': 'Ouvrir ' + it.title, onclick: function () { App.go('#/fiche/' + it.id); }, onkeydown: function (e) { if (e.key === 'Enter') App.go('#/fiche/' + it.id); } });
         thumb.appendChild(ui.slideFrame(itemSlides(it)[0], { lazy: true, checkOverflow: false }).frame);
         var dates = it.type === 'activity' ? D.fmtRangeShort(it.dateStart, it.dateEnd) : it.type === 'calendar' ? D.monthLabel(it.calendar.month) : '';
         var c = h('article', { class: 'fcard' + (it.archived ? ' archived' : '') }, thumb,
           h('div', { class: 'body' },
             h('div', { class: 'row', style: { gap: '6px' } }, ui.catChip(p, it), ui.rubricChip(cls), it.editorialStatus === 'approved' ? h('span', { class: 'chip ok' }, 'Validée') : it.editorialStatus === 'review' ? h('span', { class: 'chip warn' }, 'À relire') : null),
             h('h3', {}, it.title || 'Sans titre'),
-            h('div', { class: 'meta' }, [ui.typeLabel(it.type), dates, it.regEnd ? 'inscriptions jusqu’au ' + D.fmtShort(it.regEnd, true) : ''].filter(Boolean).join(' · '))),
+            h('div', { class: 'meta' }, [it.commission || ui.typeLabel(it.type), dates, it.regEnd ? 'inscriptions jusqu’au ' + D.fmtShort(it.regEnd, true) : ''].filter(Boolean).join(' · '))),
           h('div', { class: 'actions' },
-            h('a', { class: 'btn small primary', href: '#/fiche/' + it.id }, 'Modifier'),
-            h('button', { class: 'btn small', type: 'button', onclick: function () { App.addToIssue(it); } }, '+ MEL'),
-            h('button', { class: 'btn small', type: 'button', onclick: function () { var copy = App.duplicateItem(it); App.go('#/fiche/' + copy.id); } }, 'Dupliquer'),
-            h('button', { class: 'btn small', type: 'button', onclick: function () { it.archived = !it.archived; it.updatedAt = new Date().toISOString(); App.save('items'); draw(); ui.toast(it.archived ? 'Fiche archivée (réutilisable à tout moment).' : 'Fiche réactivée.'); } }, it.archived ? 'Désarchiver' : 'Archiver'),
-            h('button', { class: 'btn small danger', type: 'button', onclick: function () { App.deleteItem(it).then(function (ok) { if (ok) draw(); }); } }, 'Supprimer')));
+            h('a', { class: 'btn small primary', href: '#/fiche/' + it.id }, App.canEditItem(it) ? 'Modifier' : 'Consulter'),
+            App.canCompose() && h('button', { class: 'btn small', type: 'button', onclick: function () { App.addToIssue(it); } }, '+ MEL'),
+            App.canEditItem(it) && h('button', { class: 'btn small', type: 'button', onclick: function () { var copy = App.duplicateItem(it); App.go('#/fiche/' + copy.id); } }, 'Dupliquer'),
+            App.canEditItem(it) && h('button', { class: 'btn small', type: 'button', onclick: function () { if (it.autoArchived) { App.go('#/fiche/' + it.id); return; } it.archived = !it.archived; it.updatedAt = new Date().toISOString(); App.save('items'); draw(); ui.toast(it.archived ? 'Fiche archivée (réutilisable à tout moment).' : 'Fiche réactivée.'); } }, it.autoArchived ? 'Reprogrammer' : it.archived ? 'Désarchiver' : 'Archiver'),
+            App.isAdmin() && h('button', { class: 'btn small danger', type: 'button', onclick: function () { App.deleteItem(it).then(function (ok) { if (ok) draw(); }); } }, 'Supprimer')));
         return c;
       }
       [q].forEach(function (x) { x.addEventListener('input', ui.debounce(draw, 150)); });
-      [typeSel, catSel, rubSel, stSel, sortSel, arch].forEach(function (x) { x.addEventListener('change', draw); });
+      [typeSel, comSel, catSel, rubSel, stSel, sortSel, arch].forEach(function (x) { x.addEventListener('change', draw); });
       draw();
     }
   };
   App.duplicateItem = function (it) {
     var copy = C.model.normalizeItem(JSON.parse(JSON.stringify(it)));
     copy.id = C.model.uid('fiche'); copy.title = (it.title || 'Fiche') + ' (copie)'; copy.archived = false; copy.editorialStatus = 'draft';
+    delete copy.cloud; delete copy.autoArchived;
     copy.createdAt = copy.updatedAt = new Date().toISOString(); delete copy.legacy;
     App.p().items.push(copy); App.save('items');
     ui.toast('Fiche dupliquée.');
@@ -202,6 +206,7 @@
     });
   };
   App.addToIssue = function (it) {
+    if (!App.canCompose()) return;
     var issue = App.ensureIssue();
     if (C.compose.isFrozen(issue)) { ui.toast('Le MEL semaine ' + issue.week + ' est publié (figé) : créez la semaine suivante ou rouvrez-le en brouillon.', 'error', 7000); return; }
     if (issue.scheduleEnabled && it.type==='activity' && !C.compose.publication(it, issue.refDate, App.p().settings).include) {ui.toast('Activité hors période de diffusion : ajustez sa planification ou choisissez un MEL manuel.', 'error'); return;}
@@ -227,10 +232,11 @@
     title: 'Modèles',
     render: function (el) {
       el.appendChild(h('div', { class: 'page-head' }, h('div', {}, h('h1', {}, 'Modèles de diapositives'),
-        h('p', { class: 'lead' }, '13 modèles construits sur un moteur commun : les blocs absents (photo, tarifs, points, contacts…) libèrent leur place automatiquement. Exemples ci-dessous avec des données fictives.'))));
+        h('p', { class: 'lead' }, 'Choisissez une mise en page pour votre fiche ou votre MEL. Chaque aperçu utilise des données fictives.'))));
       var sp = sampleProject(), issue = sp.issues[0];
       var gal = h('div', { class: 'tgal' });
       C.templates.TEMPLATES.forEach(function (t) {
+        if (t.id === 'news' || t.id === 'last') return;
         var page = samplePage(sp, issue, t);
         var slide = page ? C.templates.renderPage(page, sp, issue)[0] : null;
         var actions = h('div', { class: 'btn-group' });
@@ -322,7 +328,7 @@
       num.addEventListener('change', function () { s.numbering = num.checked; App.save('settings'); });
       section('regles', 'Règles éditoriales', [
         h('div', { class: 'cols' },
-          ui.field('Nouveauté automatique (jours)', newDays, { help: 'Après ouverture des inscriptions dans un MEL piloté par dates, après création dans un MEL manuel. 0 = uniquement les fiches marquées « Nouveauté ».' }),
+          ui.field('Nouveauté automatique (jours)', newDays, { help: 'Durée du badge après ouverture des inscriptions (après création en mode manuel). 0 pour désactiver.' }),
           ui.field('Annonce anticipée (jours avant ouverture)',announceDays,{help:'Délai par défaut du planning des activités ; 0 = à partir de l’ouverture.'}),
           ui.field('Fenêtre « Dernière semaine » (jours)', lastDays, { help: 'Clôture entre la date du MEL et J+' + s.lastDays + ' inclus.' }),
           ui.field('Durée d’annonce d’une nouveauté (semaines)', newMax, { help: 'Lors de la reprise d’un MEL, une nouveauté déjà annoncée cesse d’être « nouveauté » après ce nombre de semaines.' }),
@@ -359,7 +365,7 @@
       var mUp = h('input', { value: s.mentions.upcoming || '' });
       mUp.addEventListener('input', function () { s.mentions.upcoming = mUp.value; App.save('settings'); });
       section('mentions', 'Mentions récurrentes', [ui.field('Sous les calendriers', mCal), ui.field('Sous les programmes à venir', mUp)]);
-      section('partage', 'Espace partagé (Supabase, facultatif)', [App.cloud && App.cloud.settingsPanel ? App.cloud.settingsPanel() : h('p', {}, 'Module indisponible.')]);
+      section('partage', 'Espace partagé', [h('p', {}, 'Connectez-vous pour synchroniser les fiches et gérer les accès par commission.'), h('a', { class: 'btn', href: '#/espace-partage' }, 'Ouvrir l’espace partagé')]);
       section('canva', 'Canva', [canvaPanel(s)]);
     }
   };
@@ -505,7 +511,8 @@
         leg.length ? h('div', {}, h('p', { class: 'small' }, 'Clés V6–V8 présentes et conservées dans ce navigateur : ', leg.join(', '), '.'),
           h('div', { class: 'btn-group' },
             h('button', { class: 'btn', type: 'button', onclick: function () { ui.download(JSON.stringify(C.store.legacyDump(), null, 1), 'CSE_Studio_donnees_V6-V8_' + App.today() + '.json', 'application/json'); } }, '↓ Télécharger les données brutes'),
-            h('button', { class: 'btn', type: 'button', onclick: reimportLegacy }, 'Réimporter dans la V9'))) : h('p', { class: 'small muted' }, 'Aucune donnée V6–V8 dans ce navigateur. Les fichiers JSON de ces versions s’importent avec « Restaurer / importer ».')));
+            h('button', { class: 'btn', type: 'button', onclick: reimportLegacy }, 'Réimporter les données'))) : h('p', { class: 'small muted' }, 'Aucune donnée V6–V8 dans ce navigateur. Les fichiers JSON de ces versions s’importent avec « Restaurer / importer ».')));
+      grid.appendChild(App.resetPanel());
       // Stockage
       var u = C.store.storageUsage();
       grid.appendChild(h('div', { class: 'card' }, h('h2', {}, 'Stockage'),
@@ -518,7 +525,7 @@
     var esc = function (v) { return '"' + String(v === undefined || v === null ? '' : v).replace(/"/g, '""') + '"'; };
     var rows = p.items.map(function (it) {
       var pr = C.pricing.fromPricing(it.pricing, p.settings);
-      return [it.title, C.ui.typeLabel(it.type), C.model.categoryName(p, it), (C.compose.RUBRICS[C.compose.classify(it, ref, p.settings).rubric] || {}).label, it.dateStart, it.dateEnd, [it.timeStart, it.timeEnd].filter(Boolean).join('-'), it.location, it.regStart, it.regEnd, it.summary,
+      return [it.title, C.ui.typeLabel(it.type), C.model.categoryName(p, it), (C.compose.RUBRICS[C.compose.classify(it, ref, p.settings, App.activeIssue()).rubric] || {}).label, it.dateStart, it.dateEnd, [it.timeStart, it.timeEnd].filter(Boolean).join('-'), it.location, it.regStart, it.regEnd, it.summary,
         C.templates.contactText(it), it.minPart, it.maxPart, it.points.value, it.points.counter, pr.rows.map(function (r) { return r.label + ' ' + r.price; }).join(' / '), C.compose.linkOf(it, p.settings), it.editorialStatus, it.archived ? 'oui' : ''].map(esc).join(';');
     });
     ui.download('﻿' + cols.map(esc).join(';') + '\r\n' + rows.join('\r\n') + '\r\n', 'CSE_Studio_bibliotheque_' + App.today() + '.csv', 'text/csv;charset=utf-8');

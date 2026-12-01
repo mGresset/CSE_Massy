@@ -12,6 +12,9 @@
   var DB = 'cse-studio-massy-images', STORE = 'images';
   var mem = {}, db = null, ready = null, persistent = false;
 
+  function useMemory() {
+    mem = {}; db = null; persistent = false; ready = Promise.resolve();
+  }
   function hash(s) {
     var h1 = 0x811c9dc5, h2 = 0x1505;
     for (var i = 0; i < s.length; i += 7) { var c = s.charCodeAt(i); h1 = Math.imul(h1 ^ c, 16777619); h2 = (h2 * 33 + c) | 0; }
@@ -46,6 +49,18 @@
       });
     });
     return ready;
+  }
+  async function clearAll() {
+    await init();
+    var connection = db || (typeof indexedDB !== 'undefined' ? await open() : null);
+    if (!connection && typeof indexedDB !== 'undefined') throw Error('Stockage des images inaccessible. Réessayez la remise à zéro.');
+    if (connection) await new Promise(function (resolve, reject) {
+      var tx = connection.transaction(STORE, 'readwrite');
+      tx.objectStore(STORE).clear();
+      tx.oncomplete = resolve;
+      tx.onerror = tx.onabort = function () { reject(Error('Effacement des images interrompu.')); };
+    });
+    mem = {};
   }
   function write(id, data) {
     if (!db) return Promise.resolve(false);
@@ -238,6 +253,6 @@
       });
     }).then(function (blob) { return importBlob(blob, {}); });
   }
-  return { init: init, put: put, putTemp: putTemp, url: url, has: has, remove: remove, refsOf: refsOf, designRefsOf: designRefsOf, exportMap: exportMap, importMap: importMap, usage: usage,
+  return { useMemory: useMemory, clearAll: clearAll, init: init, put: put, putTemp: putTemp, url: url, has: has, remove: remove, refsOf: refsOf, designRefsOf: designRefsOf, exportMap: exportMap, importMap: importMap, usage: usage,
     importFile: importFile, importBlob: importBlob, importUrl: importUrl, compress: compress, hash: hash, status: status, gc: gc, sniff: sniff, probe: probe };
 });

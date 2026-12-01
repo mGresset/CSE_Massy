@@ -60,7 +60,7 @@ test('composition automatique : couverture en tête, règlement en fin, rubrique
   const issue = M.blankIssue(REF);
   const pages = CO.autoCompose(p, issue);
   const labels = pages.map((pg) => pg.kind === 'item' ? CO.findItem(p, pg.itemId).title : pg.kind);
-  assert.deepEqual(labels, ['cover', 'Permanences', 'Info', 'last', 'Urgent', 'news', 'Nouveau', 'En cours A', 'Partenaire', 'Règlement']);
+  assert.deepEqual(labels, ['cover', 'Permanences', 'Info', 'Urgent', 'Nouveau', 'En cours A', 'Partenaire', 'Règlement']);
   // Le règlement revient en fin même après déplacement manuel.
   const moved = [pages[pages.length - 1]].concat(pages.slice(0, -1));
   const fixed = CO.enforceOrder(moved, p);

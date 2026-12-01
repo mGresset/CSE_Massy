@@ -26,7 +26,8 @@ test('les 13 modèles existent et la démo se rend sans élément hors cadre', (
   const used = new Set();
   out.forEach((r) => r.slides.forEach((s) => { n++; used.add(s.templateId); inBounds(s, s.templateId); assert.ok(!s.overflow, s.templateId + ' déborde'); assert.ok(!s.minBody || s.minBody >= 12.5, s.templateId + ' police trop petite ' + s.minBody); }));
   assert.ok(n >= 15);
-  for (const id of ['cover', 'calendar', 'info', 'classic', 'news', 'last', 'partner', 'upcoming-list', 'upcoming-table', 'rules', 'animation']) assert.ok(used.has(id), 'modèle ' + id + ' utilisé dans la démo');
+  for (const id of ['cover', 'calendar', 'info', 'classic', 'partner', 'upcoming-list', 'upcoming-table', 'rules', 'animation']) assert.ok(used.has(id), 'modèle ' + id + ' utilisé dans la démo');
+  assert.ok(!used.has('news') && !used.has('last'), 'les rubriques apparaissent sur les fiches');
   // Modèle « affiche » forcé
   const it = p.items.find((x) => /Karting/.test(x.title));
   const poster = T.renderPage(M.blankPage('item', { itemId: it.id, template: 'poster' }), p, p.issues[0]);

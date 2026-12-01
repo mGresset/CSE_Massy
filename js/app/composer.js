@@ -42,7 +42,7 @@
       el.appendChild(h('div', { class: 'page-head' },
         h('div', {}, h('p', { class: 'muted small', style: { margin: 0 } }, h('a', { href: '#/mels' }, '← Mes MEL')),
           h('h1', {}, (issue.title || p.settings.melTitle || 'MEL du CSE') + ' · semaine ' + issue.week + ' · ' + issue.year),
-          h('p', { class: 'lead' }, 'Semaine du ' + D.fmtRange(D.isoWeekMonday(issue.week, issue.year), D.addDays(D.isoWeekMonday(issue.week, issue.year), 4)).replace(/^Du /, '') + ' · date de référence ' + D.fmtLong(issue.refDate) + ' · ', h('span', { class: 'chip st-' + issue.status }, st.label))),
+          h('p', { class: 'lead' }, 'Semaine du ' + D.fmtRange(D.isoWeekMonday(issue.week, issue.year), D.addDays(D.isoWeekMonday(issue.week, issue.year), 4)).replace(/^Du /, '') + ' · diffusion le ' + D.fmtLong(issue.refDate) + ' · ', h('span', { class: 'chip st-' + issue.status }, st.label))),
         h('div', { class: 'btn-group' },
           App.undoButtons(),
           h('div', { style: { minWidth: '190px' } }, issueSel),
@@ -50,10 +50,11 @@
           h('button', { class: 'btn', type: 'button', title: 'Créer le MEL de la semaine suivante à partir de celui-ci (celui-ci reste intact)', onclick: function () { App.duplicateIssueDialog(issue); } }, '⧉ Semaine suivante'),
           h('button', { class: 'btn', type: 'button', onclick: function () { finalCheck(); } }, '✓ Contrôle final'),
           h('button', { class: 'btn', type: 'button', onclick: function () { App.fullscreen(App.issueEntries(issue).map(function (e) { return e.slide; })); } }, '⤢ Diaporama'),
+          exportBtn,
+          h('details', { class: 'other-actions' }, h('summary', { class: 'btn' }, 'Autres actions'), h('div', { class: 'action-menu' },
           h('button', { class: 'btn', type: 'button', onclick: function () { App.print(App.issueEntries(issue).map(function (e) { return e.slide; })); } }, '🖨 PDF'),
           h('button', { class: 'btn', type: 'button', title: 'Sauvegarder fiches, MEL et photos dans un fichier JSON', onclick: function () { App.downloadBackup('CSE_Studio_Sauvegarde_' + issue.year + '_S' + issue.week + '.json'); } }, '↓ Sauvegarde'),
-          C.compose.validUrl(p.settings.canvaUrl) && p.settings.canvaUrl ? h('a', { class: 'btn', href: p.settings.canvaUrl, target: '_blank', rel: 'noopener noreferrer', title: 'Ouvrir la présentation Canva ; y importer ensuite le .pptx exporté' }, '↗ Ouvrir Canva') : null,
-          exportBtn)));
+          C.compose.validUrl(p.settings.canvaUrl) && p.settings.canvaUrl ? h('a', { class: 'btn', href: p.settings.canvaUrl, target: '_blank', rel: 'noopener noreferrer', title: 'Ouvrir la présentation Canva ; y importer ensuite le .pptx exporté' }, '↗ Ouvrir Canva') : null)))));
       if (frozen) {
         el.appendChild(h('div', { class: 'alert info frozen-banner' }, h('b', {}, 'MEL publié et figé'), ' le ' + new Date(issue.snapshot.frozenAt).toLocaleDateString('fr-FR') + ' : il reste consultable et exportable exactement tel que diffusé, même si les fiches de la bibliothèque changent. ',
           h('button', { class: 'btn small primary', type: 'button', onclick: function () { App.duplicateIssueDialog(issue); } }, 'Créer la semaine suivante à partir de ce MEL'), ' ',
@@ -69,18 +70,18 @@
       el.appendChild(h('div', { class: 'composer' }, left, center, right));
 
       /* ---------- Paramètres du numéro ---------- */
-      var refIn = h('input', { type: 'date', value: issue.refDate, disabled: frozen });
+      var refIn = h('input', { type: 'date', value: D.isoWeekMonday(issue.week, issue.year), disabled: frozen });
       var titleIn = h('input', { value: issue.title || '', placeholder: p.settings.melTitle || 'MEL DU CSE', disabled: frozen, maxlength: 120 });
       var numChk = h('input', { type: 'checkbox', checked: issue.numbering, disabled: frozen });
       refIn.addEventListener('change', function () {
         if (!D.isValid(refIn.value)) return;
-        issue.refDate = refIn.value; var w = D.isoWeek(refIn.value); issue.week = w.week; issue.year = w.year;
+        C.model.setIssueWeek(issue, refIn.value);
         issue.pages = issue.scheduleEnabled ? C.compose.refreshScheduled(p, issue) : C.compose.enforceOrder(issue.pages, p, issue);
         App.save('issues'); App.refresh(); ui.toast('Date de référence modifiée : rubriques, échéances et ordre actualisés.');
       });
       titleIn.addEventListener('input', ui.debounce(function () { issue.title = titleIn.value.trim(); App.save('issues'); invalidate(); refreshAll(); }, 400));
       numChk.addEventListener('change', function () { issue.numbering = numChk.checked; App.save('issues'); invalidate(); refreshAll(); });
-      left.appendChild(h('div', { class: 'cols' }, ui.field('Date de référence', refIn, { help: 'Lundi de diffusion en général : sert aux rubriques et J−x.' }), ui.field('Titre du MEL', titleIn)));
+      left.appendChild(h('div', { class: 'cols' }, ui.field('Semaine à préparer', refIn, { help: D.weekLabel(refIn.value) }), ui.field('Titre du MEL', titleIn)));
       left.appendChild(h('label', { class: 'check' }, numChk, 'Numéroter les pages'));
       if (!frozen) { var sched = h('input', {type:'checkbox', checked: !!issue.scheduleEnabled}); sched.addEventListener('change', function(){ issue.scheduleEnabled = sched.checked; if(sched.checked) issue.pages = C.compose.refreshScheduled(p, issue); else { issue.pages = C.compose.enforceOrder(issue.pages.concat(issue.scheduleParked || []), p, issue); issue.scheduleParked = []; } App.save('issues'); App.refresh(); }); left.appendChild(h('label',{class:'check'},sched,'Pilotage par dates d’inscription')); left.appendChild(h('p',{class:'small muted'}, 'Les dates d’inscription proviennent de la fiche source en mode automatique. ', (issue.scheduleParked || []).length + ' page(s) en réserve · ',h('a',{href:'#/planning-activites'},'Gérer le planning'))); }
       if (!frozen) left.appendChild(h('div', { class: 'row', style: { marginBottom: '10px' } },
@@ -563,7 +564,7 @@
         q.addEventListener('input', drawPick);
         drawPick();
         var special = h('div', { class: 'btn-group', style: { marginBottom: '12px' } });
-        [['news', 'Nouveautés (mosaïque)'], ['last', 'Dernières chances'], ['upcoming-list', 'Programme · liste'], ['upcoming-table', 'Programme · tableau']].forEach(function (s) {
+        [['upcoming-list', 'Programme · liste'], ['upcoming-table', 'Programme · tableau']].forEach(function (s) {
           special.appendChild(h('button', { class: 'btn small', type: 'button', onclick: function () { App.addSpecialPage(s[0]); var dlg = document.querySelector('dialog'); if (dlg) dlg.close(); } }, '+ ' + s[1]));
         });
         var create = h('div', { class: 'btn-group' });
@@ -594,7 +595,7 @@
   };
   function renderEmpty(el) {
     el.appendChild(h('div', { class: 'page-head' }, h('div', {}, h('h1', {}, 'Composer le MEL'), h('p', { class: 'lead' }, 'Aucun MEL n’a encore été créé.'))));
-    el.appendChild(h('div', { class: 'card' }, h('p', {}, 'Le MEL est composé automatiquement à partir de la bibliothèque et de la date de référence (en général le lundi de la semaine de diffusion).'),
+    el.appendChild(h('div', { class: 'card' }, h('p', {}, 'Choisissez la semaine du MEL. Le vendredi précédent détermine les fiches à diffuser.'),
       h('button', { class: 'btn primary', type: 'button', onclick: function () { App.newIssueDialog(); } }, 'Créer le MEL de la semaine')));
   }
 })(window);

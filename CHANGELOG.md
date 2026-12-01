@@ -1,5 +1,13 @@
 # Historique CSE Studio
 
+## V13.0.0 — Travail par commission et MEL du vendredi
+
+- Comptes par e-mail, droits de rédaction par commission et consultation des autres diapositives. Administration des accès dans l’espace partagé.
+- Semaine de couverture indépendante du vendredi d’envoi. Plages de dates en français et archivage après la clôture effective des inscriptions.
+- Diapositives d’activité avec mentions éditoriales et contenu des nouveautés centré en couverture.
+- Navigation simplifiée, champs de paramètres alignés et effacement explicite de l’appareil ou de l’espace partagé.
+- [Installation et fonctionnement de la V13](MISE_A_JOUR_V13.md)
+
 ## V12.1.0 — Finition graphique et contrôle de mise en page
 - Navigation responsive, cartes et champs fluides, alignements de tableaux, boutons et badges avec retour à la ligne.
 - Mesure des capitales et du gras avant composition ; ajustement jusqu’à la borne minimale exacte et détection des cadres trop petits.

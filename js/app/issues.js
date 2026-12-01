@@ -47,7 +47,7 @@
             thumb,
             h('div', { class: 'grow' },
               h('h3', {}, h('a', { href: '#/mel/' + is.id }, melTitle(is))),
-              h('p', { class: 'small muted', style: { margin: '2px 0 6px' } }, 'Référence ' + D.fmtLong(is.refDate) + ' · modifié le ' + new Date(is.updatedAt || is.createdAt).toLocaleDateString('fr-FR') + (is.sourceIssueId ? ' · repris de la semaine ' + ((p.issues.find(function (x) { return x.id === is.sourceIssueId; }) || {}).week || '?') : '')),
+              h('p', { class: 'small muted', style: { margin: '2px 0 6px' } }, 'Diffusion le ' + D.fmtDay(is.refDate) + ' · modifié le ' + new Date(is.updatedAt || is.createdAt).toLocaleDateString('fr-FR') + (is.sourceIssueId ? ' · repris de la semaine ' + ((p.issues.find(function (x) { return x.id === is.sourceIssueId; }) || {}).week || '?') : '')),
               h('div', { class: 'row' },
                 h('span', { class: 'chip st-' + is.status }, statusLabel(is.status)),
                 h('span', { class: 'chip' }, included + ' page(s)'),
@@ -88,20 +88,20 @@
   /** Nouveau MEL : vierge (couverture + permanences + règlement), composé automatiquement, ou repris d'une semaine. */
   App.newIssueDialog = function () {
     var p = App.p();
-    var ref = h('input', { type: 'date', value: App.defaultRefDate() });
+    var ref = h('input', { type: 'date', value: App.defaultWeek() });
     var wk = h('p', { class: 'small muted' });
-    function upd() { var w = D.isoWeek(ref.value); wk.textContent = w ? 'Semaine ' + w.week + ' de ' + w.year : 'Date invalide'; }
+    function upd() { wk.textContent = D.weekLabel(ref.value); }
     ref.addEventListener('input', upd); upd();
     var latest = p.issues.slice().sort(function (a, b) { return b.refDate.localeCompare(a.refDate); })[0];
     var modes = [{ id: 'auto', label: 'Composer automatiquement depuis la bibliothèque' }, { id: 'empty', label: 'MEL vierge : couverture, permanences et règlement' }];
     if (latest) modes.unshift({ id: 'copy', label: 'Reprendre le MEL de la semaine ' + latest.week + ' (recommandé)' });
     var mode = ui.selectEl(modes, latest ? 'copy' : 'auto');
-    ui.dialog({ title: 'Nouveau MEL', body: h('div', {}, ui.field('Date de référence (lundi de diffusion)', ref), wk, ui.field('Point de départ', mode),
+    ui.dialog({ title: 'Nouveau MEL', body: h('div', {}, ui.field('Semaine à préparer (choisissez un jour)', ref), wk, ui.field('Point de départ', mode),
       h('p', { class: 'small muted' }, 'Les MEL précédents restent intacts et exportables. La reprise conserve pages fixes, personnalisations et exclusions, puis recalcule les rubriques à la nouvelle date.')),
     buttons: [{ label: 'Annuler', value: false }, { label: 'Créer', kind: 'primary', value: true, validate: function () { return D.isValid(ref.value); } }] }).then(function (ok) {
       if (!ok) return;
       if (mode.value === 'copy' && latest) { createFrom(latest, ref.value); return; }
-      var is = C.model.blankIssue(ref.value);
+      var is = C.model.weeklyIssue(ref.value);
       is.numbering = !!p.settings.numbering;
       if (mode.value === 'auto') { is.scheduleEnabled = true; is.pages = C.compose.autoCompose(p, is); }
       else {
@@ -117,12 +117,12 @@
   };
   function createFrom(source, refDate) {
     var p = App.p();
-    var dup = p.issues.some(function (x) { return x.refDate === refDate; });
+    var dup = p.issues.some(function (x) { return x.refDate === D.sendFriday(refDate); });
     (dup ? ui.confirm('MEL déjà existant', 'Un MEL existe déjà pour le ' + D.fmtLong(refDate) + '. En créer un second quand même ?', 'Créer quand même') : Promise.resolve(true)).then(function (ok) { if (ok) doCreate(source, refDate); });
   }
   function doCreate(source, refDate) {
     var p = App.p();
-    var r = C.compose.duplicateIssue(p, source, refDate, { scheduleEnabled: true });
+    var r = C.compose.duplicateIssue(p, source, D.sendFriday(refDate), { scheduleEnabled: true, weekDate: refDate });
     p.issues.push(r.issue); p.activeIssueId = r.issue.id;
     App.save('issues');
     App.go('#/mel/' + r.issue.id);
@@ -130,11 +130,11 @@
   }
   /** Dupliquer vers la semaine suivante (ou une date choisie). Le MEL source n'est jamais modifié. */
   App.duplicateIssueDialog = function (source) {
-    var ref = h('input', { type: 'date', value: C.compose.nextWeekRef(source.refDate) });
+    var ref = h('input', { type: 'date', value: D.addDays(D.isoWeekMonday(source.week, source.year), 7) });
     var wk = h('p', { class: 'small muted' });
-    function upd() { var w = D.isoWeek(ref.value); wk.textContent = w ? 'Nouvelle édition : semaine ' + w.week + ' de ' + w.year : 'Date invalide'; }
+    function upd() { wk.textContent = D.weekLabel(ref.value); }
     ref.addEventListener('input', upd); upd();
-    ui.dialog({ title: 'Créer le MEL suivant à partir de la semaine ' + source.week, body: h('div', {}, ui.field('Date de référence du nouveau MEL', ref), wk,
+    ui.dialog({ title: 'Créer le MEL suivant à partir de la semaine ' + source.week, body: h('div', {}, ui.field('Semaine à préparer (choisissez un jour)', ref), wk,
       h('ul', { class: 'small' },
         h('li', {}, 'Repris : couverture, permanences, informations permanentes, règlement, personnalisations, exclusions, modèles.'),
         h('li', {}, 'Recalculé à la nouvelle date : dernières chances, nouveautés (sans réannoncer une nouveauté au-delà de ' + App.p().settings.newMaxWeeks + ' semaine(s)), inscriptions en cours.'),

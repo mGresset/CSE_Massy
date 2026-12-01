@@ -49,8 +49,8 @@ function project(titles) {
   const srv = fakeServer();
   const A = project(['Karting', 'Concert']);
   A.items[1].editorialStatus = 'approved';
-  const r1 = await S.syncItems(A, srv.api('editor'), { role: 'editor' });
-  const d1 = await S.syncDocs(A, srv.api('editor'), { role: 'editor' });
+  const r1 = await S.syncItems(A, srv.api('editor'), { role: 'editor', commissions: null });
+  const d1 = await S.syncDocs(A, srv.api('editor'), { role: 'editor', commissions: null });
   test('premier envoi par un rédacteur', () => {
     assert.equal(r1.created, 2); assert.equal(srv.db.act.length, 2);
     assert.equal(srv.db.act.find((r) => r.title === 'Concert').editorial_status, 'review', 'un rédacteur ne peut pas approuver');
@@ -58,8 +58,8 @@ function project(titles) {
     assert.ok(srv.db.doc.every((d) => d.kind === 'issue'));
   });
   const B = M.blankProject();
-  await S.syncItems(B, srv.api('editor'), { role: 'editor' });
-  await S.syncDocs(B, srv.api('editor'), { role: 'editor' });
+  await S.syncItems(B, srv.api('editor'), { role: 'editor', commissions: null });
+  await S.syncDocs(B, srv.api('editor'), { role: 'editor', commissions: null });
   test('second bénévole : réception des fiches et du MEL, références intactes', () => {
     assert.equal(B.items.length, 2);
     assert.equal(B.issues.length, 1);
@@ -67,9 +67,9 @@ function project(titles) {
   });
   // B modifie Karting et synchronise ; A modifie aussi Karting localement.
   B.items.find((i) => i.title === 'Karting').summary = 'Version B';
-  const rb = await S.syncItems(B, srv.api('editor'), { role: 'editor' });
+  const rb = await S.syncItems(B, srv.api('editor'), { role: 'editor', commissions: null });
   A.items.find((i) => i.title === 'Karting').summary = 'Version A';
-  const ra = await S.syncItems(A, srv.api('editor'), { role: 'editor' });
+  const ra = await S.syncItems(A, srv.api('editor'), { role: 'editor', commissions: null });
   test('conflit : rien n’est écrasé, la version locale est conservée en copie', () => {
     assert.equal(rb.pushed, 1);
     assert.deepEqual(ra.conflicts, ['Karting']);
@@ -92,7 +92,7 @@ function project(titles) {
   });
   // Suppression en ligne : la fiche locale est conservée (détachée), jamais effacée.
   srv.db.act.splice(srv.db.act.findIndex((r) => r.title === 'Concert'), 1);
-  const ro = await S.syncItems(B, srv.api('editor'), { role: 'editor' });
+  const ro = await S.syncItems(B, srv.api('editor'), { role: 'editor', commissions: null });
   test('fiche supprimée en ligne : conservée localement', () => {
     assert.equal(ro.orphaned, 1);
     assert.ok(B.items.some((i) => i.title === 'Concert'));
@@ -102,16 +102,16 @@ function project(titles) {
   // Modification faite PENDANT l'envoi : elle ne doit pas être marquée comme synchronisée.
   const srv2 = fakeServer();
   const E = project(['Atelier']);
-  await S.syncItems(E, srv2.api('editor'), { role: 'editor' });
+  await S.syncItems(E, srv2.api('editor'), { role: 'editor', commissions: null });
   const slow = (fn) => async (path, opts) => { const r = await fn(path, opts); if (opts && opts.method === 'PATCH') E.items[0].summary = 'Saisi pendant la synchronisation'; return r; };
   E.items[0].summary = 'Version 1';
   const ref = E.items[0];
-  await S.syncItems(E, slow(srv2.api('editor')), { role: 'editor' });
+  await S.syncItems(E, slow(srv2.api('editor')), { role: 'editor', commissions: null });
   test('modification concurrente pendant l’envoi : conservée et renvoyée ensuite', () => {
     assert.equal(srv2.db.act[0].payload.summary, 'Version 1');
     assert.notEqual(S.itemHash(E.items[0]), E.items[0].cloud.hash, 'reste « à envoyer »');
   });
-  await S.syncItems(E, srv2.api('editor'), { role: 'editor' });
+  await S.syncItems(E, srv2.api('editor'), { role: 'editor', commissions: null });
   test('… puis envoyée à la synchronisation suivante, sans changer d’objet', () => {
     assert.equal(srv2.db.act[0].payload.summary, 'Saisi pendant la synchronisation');
     assert.equal(S.itemHash(E.items[0]), E.items[0].cloud.hash);
@@ -119,10 +119,10 @@ function project(titles) {
   });
   // Mise à jour reçue d'un autre bénévole : remplacement en place (référence conservée).
   const F = M.blankProject();
-  await S.syncItems(F, srv2.api('editor'), { role: 'editor' });
+  await S.syncItems(F, srv2.api('editor'), { role: 'editor', commissions: null });
   const opened = F.items[0];
   srv2.db.act[0].payload.summary = 'Modifié ailleurs'; srv2.db.act[0].version++;
-  await S.syncItems(F, srv2.api('editor'), { role: 'editor' });
+  await S.syncItems(F, srv2.api('editor'), { role: 'editor', commissions: null });
   test('mise à jour distante appliquée en place', () => {
     assert.ok(F.items[0] === opened); assert.equal(opened.summary, 'Modifié ailleurs');
   });

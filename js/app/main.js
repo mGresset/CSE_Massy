@@ -4,12 +4,18 @@
   var C = root.CSE, ui = C.ui, h = ui.h;
   var App = C.app = C.app || {};
   App.views = App.views || {};
-  App.VERSION = 'V12.1';
+  App.VERSION = 'V13';
   App.updateBrand = function(){var el=document.querySelector('.brand-text small');if(el && App.p().settings)el.textContent=App.p().settings.orgName+' · '+App.p().settings.melTitle;};
   var mainEl = function () { return document.getElementById('main'); };
 
   App.p = function () { return C.store.get(); };
+  App.access = function () { return C.store.isVolatile() ? { configured: false } : App.cloud.state(); };
+  App.isAdmin = function () { var a = App.access(); return !a.configured || a.role === 'admin'; };
+  App.canCompose = function () { var a = App.access(); return !a.configured || C.cloudSync.canWriteIssue(a.role, a.commissions); };
+  App.canEditItem = function (it) { var a = App.access(); return !a.configured || C.cloudSync.canWriteItem(a.role, a.commissions, it); };
+  App.canCreate = function () { var a = App.access(); return App.canCompose() || (a.role === 'editor' && a.commissions && a.commissions.length > 0); };
   App.save = function (kind) {
+    if (kind === 'items') C.compose.updateArchives(App.p().items, App.today());
     var is = kind === 'issues' ? App.activeIssue() : null;
     if (is) is.updatedAt = new Date().toISOString();
     C.store.changed(kind);
@@ -18,21 +24,17 @@
   };
   App.go = function (hash) { if (location.hash === hash) route(); else location.hash = hash; };
   App.today = function () { return C.dates.todayParis(); };
-  /** Date de référence par défaut d'un nouveau MEL : lundi de la semaine (ou lundi suivant à partir du mercredi). */
-  App.defaultRefDate = function () {
-    var t = App.today(), wd = C.dates.weekday(t);
-    if (wd === 1) return t;
-    var mon = C.dates.monday(t);
-    return wd === 2 ? mon : C.dates.addDays(mon, 7);
-  };
+  App.defaultRefDate = function () { return C.dates.nextSendFriday(App.today()); };
+  App.defaultWeek = function () { return C.dates.addDays(App.defaultRefDate(), 3); };
   App.activeIssue = function () {
     var p = App.p();
     return p.issues.find(function (i) { return i.id === p.activeIssueId; }) || p.issues[p.issues.length - 1] || null;
   };
-  App.refDate = function () { var is = App.activeIssue(); return is ? is.refDate : App.today(); };
+  App.refDate = function () { var is = App.activeIssue(); return is ? is.refDate : App.defaultRefDate(); };
+  App.weekDate = function () { var is = App.activeIssue(); return is ? C.dates.isoWeekMonday(is.week, is.year) : App.defaultWeek(); };
   App.newIssue = function (ref, auto) {
     var p = App.p();
-    var is = C.model.blankIssue(ref || App.defaultRefDate());
+    var is = C.model.weeklyIssue(ref || App.defaultWeek());
     if (auto !== false) { is.scheduleEnabled = true; is.pages = C.compose.autoCompose(p, is); }
     p.issues.push(is);
     p.activeIssueId = is.id;
@@ -44,7 +46,7 @@
 
   /** Diapositives d'un MEL prêtes à l'export (pages incluses, dans l'ordre).
    *  opts : onlyPage (une page), pageIds (sélection), skipImages (photos explicitement écartées). */
-  App.syncSchedule = function(issue){ if (!issue || !issue.scheduleEnabled || C.compose.isFrozen(issue) || issue.status==='archived') return; var old=JSON.stringify([issue.pages,issue.scheduleParked||[]]); issue.pages=C.compose.refreshScheduled(App.p(),issue); if(old!==JSON.stringify([issue.pages,issue.scheduleParked||[]])) {issue.updatedAt=new Date().toISOString(); C.store.changed('issues');} };
+  App.syncSchedule = function(issue){ if (!issue || !App.canCompose() || !issue.scheduleEnabled || C.compose.isFrozen(issue) || issue.status==='archived') return; var old=JSON.stringify([issue.pages,issue.scheduleParked||[]]); issue.pages=C.compose.refreshScheduled(App.p(),issue); if(old!==JSON.stringify([issue.pages,issue.scheduleParked||[]])) {issue.updatedAt=new Date().toISOString(); C.store.changed('issues');} };
   App.issueEntries = function (issue, opts) {
     opts = opts || {};
     App.syncSchedule(issue);
@@ -226,6 +228,7 @@
     }, 950);
   }
   App.undoButtons = function () {
+    if (!App.isAdmin()) return null;
     var u = h('button', { class: 'btn icon', type: 'button', title: 'Annuler la dernière modification (Ctrl+Z)', 'aria-label': 'Annuler', onclick: function () { doUndo(); } }, '↶');
     var r = h('button', { class: 'btn icon', type: 'button', title: 'Rétablir (Ctrl+Y)', 'aria-label': 'Rétablir', onclick: function () { doRedo(); } }, '↷');
     u.disabled = !C.store.canUndo(); r.disabled = !C.store.canRedo();
@@ -236,17 +239,46 @@
   function doRedo() { if (C.store.redo()) ui.toast('Modification rétablie.'); else ui.toast('Rien à rétablir.'); }
 
   /* ---------- Navigation ---------- */
-  var ROUTES = { 'tableau-de-bord': 'dashboard', bibliotheque: 'library', 'planning-activites': 'activityPlanning', 'import-vie-cse': 'vieImport', fiche: 'editor', mels: 'issues', mel: 'composer', modeles: 'templates', parametres: 'settings', exports: 'exports' };
+  var ROUTES = { 'espace-partage': 'shared', 'tableau-de-bord': 'dashboard', bibliotheque: 'library', 'planning-activites': 'activityPlanning', 'import-vie-cse': 'vieImport', fiche: 'editor', mels: 'issues', mel: 'composer', modeles: 'templates', parametres: 'settings', exports: 'exports' };
   var currentView = null;
+  function maintainProject() {
+    var p = App.p();
+    if (!p) return false;
+    var changed = C.compose.updateArchives(p.items, App.today());
+    var saved = false;
+    function backupDrafts() {
+      if (!saved) C.store.snapshot('Avant adaptation des brouillons au vendredi d’envoi');
+      saved = true;
+    }
+    if (App.canCompose()) p.issues.forEach(function (issue) { if (C.compose.prepareDraft(p, issue, backupDrafts)) changed = true; });
+    if (changed) C.store.changed('maintenance');
+    return changed;
+  }
   function route() {
+    maintainProject();
     App.updateBrand();
     var raw = location.hash.replace(/^#\/?/, '').split('?')[0];
     var parts = raw.split('/').map(decodeURIComponent);
     var name = parts[0] || document.body.dataset.defaultRoute || 'tableau-de-bord';
     if (!ROUTES[name]) name = 'tableau-de-bord';
+    var a = App.access(), limited = !App.canCompose();
+    function allowed(nav) {
+      if (a.configured && !a.role) return nav === 'espace-partage';
+      if (nav === 'parametres' || nav === 'exports') return App.isAdmin();
+      if (nav === 'import-vie-cse') return App.canCreate();
+      if (nav === 'modeles') return !limited;
+      return true;
+    }
+    if (!allowed(name)) name = 'espace-partage';
+    var more = document.querySelector('.nav-more');
+    if (more) more.open = false;
+    document.querySelectorAll('[data-nav]').forEach(function (link) { link.hidden = !allowed(link.dataset.nav); });
+    if (more) more.hidden = !more.querySelector('a:not([hidden])');
     document.querySelectorAll('[data-nav]').forEach(function (a) { if (a.dataset.nav === name || (name === 'mel' && a.dataset.nav === 'mels')) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     if (currentView && currentView.leave) currentView.leave();
     var view = App.views[ROUTES[name]];
+    if (limited && name === 'tableau-de-bord') view = App.views.memberHome;
+    if (limited && (name === 'mel' || name === 'mels')) view = App.views.readIssues;
     var el = mainEl();
     var keepY = window.__keepScroll ? window.scrollY : null;
     ui.clear(el);
@@ -261,6 +293,15 @@
   App.route = route;
 
   function boot() {
+    document.addEventListener('click', function (e) {
+      document.querySelectorAll('.nav-more[open], .other-actions[open]').forEach(function (menu) {
+        if (!menu.contains(e.target) || e.target.closest('button,a')) menu.open = false;
+      });
+    });
+    document.addEventListener('keydown', function (e) {
+      var menu = e.key === 'Escape' && e.target.closest('.nav-more[open], .other-actions[open]');
+      if (menu) { menu.open = false; menu.querySelector('summary').focus(); }
+    });
     var bar=document.querySelector('.appbar');
     if(bar && typeof ResizeObserver!=='undefined') {
       var headerObserver=new ResizeObserver(function(){document.documentElement.style.setProperty('--appbar-height',Math.ceil(bar.getBoundingClientRect().height)+'px');});headerObserver.observe(bar);
@@ -273,11 +314,11 @@
       if (s === 'error') ui.toast(msg || 'Sauvegarde impossible', 'error');
     });
     C.store.on(function (kind) { if (kind === 'replace' && currentView) { window.__keepScroll = true; route(); } });
-    if (App.cloud && App.cloud.consumeHash) App.cloud.consumeHash();
+    if (!/[?&]demo(=|&|$)/.test(location.search)) App.cloud.consumeHash();
     var demoMode = /[?&]demo(=|&|$)/.test(location.search);
+    if (demoMode) { C.store.setVolatile(true); C.images.useMemory(); }
     var start = demoMode ? C.images.init().then(function () {
       // Mode démonstration (lien « ?demo ») : données fictives en mémoire, aucune écriture locale.
-      C.store.setVolatile(true);
       var photo = function (t) { return C.images.putTemp('img:demo-' + t, C.demoArt.paint(t, 1200, 800)); };
       return C.store.load().then(function () { C.store.set(C.demo.build(App.defaultRefDate(), photo), 'demo'); return { demo: true }; });
     }) : C.images.init().then(C.store.load);
@@ -288,8 +329,13 @@
       if (res.migrated) ui.toast('Données des versions précédentes importées (les anciennes données sont conservées).', 'ok', 7000);
       if (C.store.lastError()) ui.toast(C.store.lastError(), 'error');
       window.addEventListener('hashchange', route);
-      route();
-      if (App.cloud && App.cloud.init) App.cloud.init();
+      // Attendre la vérification des droits avant d'ouvrir une vue modifiable.
+      return Promise.resolve(demoMode ? null : App.cloud.init()).then(function () {
+        route();
+        function checkDay() { if (maintainProject()) App.refresh(); }
+        setInterval(checkDay, 60000);
+        document.addEventListener('visibilitychange', function () { if (!document.hidden) checkDay(); });
+      });
     }).catch(function (e) {
       console.error(e);
       mainEl().replaceChildren(h('div', { class: 'alert error' }, 'Démarrage impossible : ' + e.message));
@@ -304,10 +350,13 @@
       }
       // Annuler / rétablir global, sauf dans un champ de saisie (qui garde son propre historique).
       var inField = /^(input|textarea|select)$/i.test((document.activeElement || {}).tagName || '') || (document.activeElement && document.activeElement.isContentEditable);
-      if (mod && !inField && !document.querySelector('dialog[open]')) {
+      if (App.isAdmin() && mod && !inField && !document.querySelector('dialog[open]')) {
         if (k === 'z' && !e.shiftKey) { e.preventDefault(); doUndo(); }
         else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); doRedo(); }
       }
+    });
+    window.addEventListener('storage', function (e) {
+      if (e.key === C.store.RESET_KEY && e.newValue && e.newValue.indexOf('pending:') !== 0 && !C.store.isVolatile()) location.reload();
     });
     window.addEventListener('pagehide', function () { C.store.saveNow(); });
     window.addEventListener('beforeunload', function () { C.store.saveNow(); });

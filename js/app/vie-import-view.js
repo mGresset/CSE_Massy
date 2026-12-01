@@ -18,7 +18,7 @@
   function oneRow(label, v) { return h('div', { class: 'vie-import-data-row' }, h('strong', {}, label), h('span', {}, String(v || '—'))); }
   function draftFor(slide, p, fileName) {
     var d = I.toDraft(Object.assign({}, slide, { fileName: fileName }), p.settings, p.categories);
-    d.selected = !slide.blank && !!d.item.title;
+    d.selected = !slide.blank && !!d.item.title && App.canEditItem(d.item);
     d.updateId = (I.matchingItem(p.items, d.item) || {}).id || '';
     d.addToMel = false;
     d.extractedTariffs = slide.fields.tariffInfo || '';
@@ -29,6 +29,7 @@
   function importOne(res, d, p) {
     return (async function () {
       var old = d.updateId ? p.items.find(function (it) { return it.id === d.updateId; }) : null;
+      if ((old && !App.canEditItem(old)) || !App.canEditItem({ commission: d.fields.commission || (old && old.commission) || '' })) throw Error('Commission hors de vos droits.');
       if (!d.item.title.trim()) throw Error('Titre manquant à la diapositive ' + d.slideNumber + '.');
       var pricing = I.tariffParse(d.extractedTariffs, d.item.pricing.outside);
       d.item.pricing = pricing.pricing;
@@ -71,6 +72,7 @@
     var list = h('div', { class: 'vie-import-list' });
     drafts.forEach(function (d) {
       var f = d.fields, it = d.item, card = h('section', { class: 'card vie-import-card' });
+      if (!App.canEditItem(it)) { list.appendChild(h('p', { class: 'card small muted' }, (it.title || 'Fiche') + ' · hors de vos commissions.')); return; }
       var sel = h('input', { type: 'checkbox', checked: d.selected, 'aria-label': 'Importer la diapositive ' + d.slideNumber });
       sel.addEventListener('change', function () { d.selected = sel.checked; });
       card.appendChild(h('div', { class: 'row', style: { justifyContent: 'space-between', alignItems: 'center' } },
@@ -121,7 +123,7 @@
       var file = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif' });
       file.addEventListener('change', function () { d.extraPhoto = file.files && file.files[0] || null; });
       card.appendChild(ui.field('Ajouter une photo complémentaire (facultatif)', file));
-      var existing=p.items.filter(function(it){return it.type==='activity'&&!it.archived;}).sort(function(a,b){return a.title.localeCompare(b.title,'fr');});
+      var existing=p.items.filter(function(it){return it.type==='activity'&&!it.archived && App.canEditItem(it);}).sort(function(a,b){return a.title.localeCompare(b.title,'fr');});
       if(existing.length){
         var updateChoice=ui.selectEl([{id:'',label:'Créer une nouvelle fiche'}].concat(existing.map(function(x){return {id:x.id,label:'Mettre à jour · '+x.title+' · '+(x.commission||C.model.categoryName(p,x)||'')+' · '+(C.dates.fmtShort(x.dateStart,true)||'date à préciser')};})),d.updateId);
         updateChoice.addEventListener('change',function(){d.updateId=updateChoice.value;});
@@ -129,7 +131,7 @@
       }
       var inMel = h('input', { type: 'checkbox', checked: d.addToMel });
       inMel.addEventListener('change', function () { d.addToMel = inMel.checked; });
-      card.appendChild(h('label', { class: 'check' }, inMel, 'Ajouter au MEL en cours si la période de diffusion le permet'));
+      if (App.canCompose()) card.appendChild(h('label', { class: 'check' }, inMel, 'Ajouter au MEL en cours si la période de diffusion le permet'));
       var details = h('details', {}, h('summary', {}, 'Voir toutes les rubriques du PowerPoint, y compris les informations internes'));
       Object.keys(I.LABELS).forEach(function (key) { if (f[key]) details.appendChild(oneRow(I.LABELS[key], f[key])); });
       card.appendChild(details);

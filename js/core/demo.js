@@ -128,7 +128,7 @@
       notes: 'Toute inscription doit être accompagnée de son paiement (carte bancaire ou chèque à l’ordre du CSE).',
       description: '# Via le portail du CSE\nPour les activités qui le proposent : billetterie, chèques culture, œnologie, sorties culturelles, spectacles…\n\n# Au local du CSE\n- Auprès du secrétariat lors d’une permanence\n- Par dépôt du règlement dans la boîte aux lettres du CSE, en indiquant l’activité concernée et les participants\n- Par courrier postal (le cachet de la poste fait foi pour les dates limites)\n\n# Montant à régler\nLe montant dépend de votre tranche (T1 à T10). Une simulation est disponible sur le portail pour chaque activité.\n\n# Séjours longs et week-ends\nPaiement par chèque : un acompte de 50 € par personne et un chèque de solde.\n\n# Désistement\nAprès la date limite d’inscription, si les places perdues ne peuvent pas être réattribuées, la participation reste due. Si un remplaçant est trouvé, la participation est remboursée après déduction de frais forfaitaires.\n\nCe texte est un modèle : le faire valider par le bureau du CSE avant diffusion.'
     });
-    var issue = M.blankIssue(ref);
+    var issue = D.weekday(ref) === 5 ? M.weeklyIssue(D.addDays(ref, 3)) : M.blankIssue(ref);
     issue.pages = CSE.compose.autoCompose(p, issue);
     var coverPage = issue.pages.find(function (x) { return x.kind === 'cover'; });
     if (coverPage) {

@@ -14,10 +14,24 @@
   var ACT = '/rest/v1/cse_activities';
   var DOC = '/rest/v1/cse_documents';
 
+  async function readRows(api, table, columns) {
+    var results = [], after = '', batch = 200;
+    for (;;) {
+      var path = table + '?select=' + columns + '&order=id.asc&limit=' + batch;
+      var rows = await api(path + (after ? '&id=gt.' + encodeURIComponent(after) : ''));
+      if (!Array.isArray(rows)) throw Error('Réponse de synchronisation incomplète.');
+      results = results.concat(rows);
+      if (rows.length < batch) return results;
+      var last = rows[rows.length - 1].id;
+      if (!last || last === after) throw Error('Lecture interrompue. Relancez la synchronisation.');
+      after = last;
+    }
+  }
   function fnv(s) { var h = 0x811c9dc5; for (var i = 0; i < s.length; i++) { h = Math.imul(h ^ s.charCodeAt(i), 16777619); } return (h >>> 0).toString(36) + s.length.toString(36); }
   /** Empreinte du contenu d'une fiche (hors métadonnées de synchronisation). */
   function itemHash(it) {
     var c = Object.assign({}, it);
+    if (c.autoArchived) { c.archived = false; delete c.autoArchived; }
     delete c.cloud; delete c.updatedAt; delete c.version;
     return fnv(JSON.stringify(c));
   }
@@ -83,6 +97,14 @@
     }
   }
   function canEdit(role) { return role === 'editor' || role === 'admin'; }
+  function canWriteItem(role, commissions, item) {
+    if (role === 'admin') return true;
+    if (role !== 'editor') return false;
+    if (commissions === null) return true;
+    var name = String(item.commission === undefined ? (item.sourceImport || {}).commission || '' : item.commission).trim().toLowerCase();
+    return !!name && Array.isArray(commissions) && commissions.some(function (c) { return c.trim().toLowerCase() === name; });
+  }
+  function canWriteIssue(role, commissions) { return role === 'admin' || (role === 'editor' && commissions === null); }
   function canApprove(role) { return role === 'reviewer' || role === 'admin'; }
   function statusFor(item, role) {
     if (item.editorialStatus === 'approved' && !canApprove(role)) return 'review';
@@ -92,6 +114,7 @@
   function payloadOf(item, embed) {
     var c = JSON.parse(JSON.stringify(item));
     delete c.cloud;
+    if (c.autoArchived) { c.archived = false; delete c.autoArchived; }
     c.photos = (c.photos || []).map(function (p) { return /^img:/.test(p) && embed ? (embed(p) || '') : p; }).filter(Boolean);
     return c;
   }
@@ -103,9 +126,9 @@
   /** Synchronise les fiches. api(path, {method, headers, body}) → Promise(JSON).
    * opts = {role, embed(ref)→dataURL, intern(dataURL)→Promise(ref)}. Modifie project en place. */
   function syncItems(project, api, opts) {
-    var role = opts.role, report = { pulled: 0, pushed: 0, created: 0, conflicts: [], errors: [], orphaned: 0 };
-    return api(ACT + '?select=id,title,payload,editorial_status,version,updated_at&order=updated_at.desc&limit=1000').then(function (rows) {
-      rows = Array.isArray(rows) ? rows : [];
+    var role = opts.role, commissions = opts.commissions;
+    var report = { pulled: 0, pushed: 0, created: 0, conflicts: [], errors: [], orphaned: 0 };
+    return readRows(api, ACT, 'id,title,payload,editorial_status,version,updated_at').then(function (rows) {
       var seen = {};
       var chain = Promise.resolve();
       rows.forEach(function (row) {
@@ -154,7 +177,7 @@
             });
           }
           if (localChanged) {
-            if (!canEdit(role) && !(canApprove(role) && onlyStatusChanged(local, row))) { report.errors.push('« ' + local.title + ' » : modification locale non envoyée (rôle ' + role + ').'); return; }
+            if (!(canWriteItem(role, commissions, local) && canWriteItem(role, commissions, row.payload)) && !(role === 'reviewer' && onlyStatusChanged(local, row))) { report.errors.push('« ' + local.title + ' » : modification locale non envoyée (rôle ' + role + ').'); return; }
             // Empreinte figée AVANT l'envoi : une modification faite pendant la requête restera « à envoyer ».
             var sentHash = itemHash(local);
             var body = canEdit(role) ? { title: local.title, payload: payloadOf(local, opts.embed), editorial_status: statusFor(local, role) } : { editorial_status: statusFor(local, role) };
@@ -171,7 +194,7 @@
         // Fiches supprimées en ligne : conservées localement, simplement détachées.
         project.items.forEach(function (it) { if (it.cloud && it.cloud.id && !seen[it.cloud.id]) { it.cloud = { deleted: true }; report.orphaned++; } });
         if (!canEdit(role)) return;
-        var news = project.items.filter(function (it) { return !it.cloud && !it.archived && String(it.title).trim() && !/\(version locale en conflit\)$/.test(it.title); });
+        var news = project.items.filter(function (it) { return canWriteItem(role, commissions, it) && !it.cloud && (!it.archived || it.autoArchived) && String(it.title).trim() && !/\(version locale en conflit\)$/.test(it.title); });
         var c2 = Promise.resolve();
         news.forEach(function (it) {
           c2 = c2.then(function () {
@@ -190,6 +213,7 @@
     }).then(function () { return report; });
   }
   function onlyStatusChanged(local, row) {
+    if (itemHash(Object.assign({}, local, { editorialStatus: row.editorial_status })) === local.cloud.hash) return true;
     var a = Object.assign({}, local); delete a.cloud; delete a.editorialStatus; delete a.updatedAt; delete a.version;
     var b = Object.assign({}, fromRow(row)); delete b.cloud; delete b.editorialStatus; delete b.updatedAt; delete b.version; b.id = a.id;
     return fnv(JSON.stringify(CSE.model.normalizeItem(a))) === fnv(JSON.stringify(CSE.model.normalizeItem(b)));
@@ -209,7 +233,7 @@
     var meta = project.cloud.docs = project.cloud.docs || {};
     function withDesignMedia(payload, scope) {
       if (!opts.exportDesignMedia || !CSE.images || !CSE.images.designRefsOf) return payload;
-      var media = opts.exportDesignMedia(CSE.images.designRefsOf(scope));
+      var media = opts.exportDesignMedia(CSE.images.refsOf ? CSE.images.refsOf(scope) : CSE.images.designRefsOf(scope));
       return Object.keys(media).length ? Object.assign({}, payload, { designMedia: media }) : payload;
     }
     function localDocs() {
@@ -221,8 +245,7 @@
       });
       return docs;
     }
-    return api(DOC + '?select=id,kind,payload,version,updated_at&limit=500').then(function (rows) {
-      rows = Array.isArray(rows) ? rows : [];
+    return readRows(api, DOC, 'id,kind,payload,version,updated_at').then(function (rows) {
       var docs = localDocs(), chain = Promise.resolve();
       rows.forEach(function (row) {
         chain = chain.then(function () {
@@ -247,7 +270,7 @@
               report.pulled++;
             });
           }
-          if (localChanged && mayWrite(row.kind, role)) {
+          if (localChanged && mayWrite(row.kind, role, opts.commissions)) {
             return api(DOC + '?id=eq.' + encodeURIComponent(row.id) + '&version=eq.' + row.version + '&select=id,version', { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ payload: loc.payload }) })
               .then(function (res) { if (!res || !res.length) { report.conflicts.push(row.id + ' (modification locale conservée ; relancer la synchronisation)'); } else { meta[row.id] = { version: res[0].version, hash: locHash }; report.pushed++; } }, function (e) { report.errors.push(row.id + ' : ' + e.message); });
           }
@@ -258,7 +281,7 @@
         var c2 = Promise.resolve();
         Object.keys(localDocs()).forEach(function (id) {
           var d = localDocs()[id];
-          if (remoteIds[id] || !mayWrite(d.kind, role)) return;
+          if (remoteIds[id] || !mayWrite(d.kind, role, opts.commissions)) return;
           c2 = c2.then(function () {
             return api(DOC + '?select=id,version', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ id: id, kind: d.kind, payload: d.payload }) })
               .then(function (res) { if (res && res[0]) { meta[id] = { version: res[0].version, hash: fnv(JSON.stringify(d.payload)) }; report.pushed++; } }, function (e) { report.errors.push(id + ' : ' + e.message); });
@@ -268,7 +291,7 @@
       });
     }).then(function () { return report; });
   }
-  function mayWrite(kind, role) { return kind === 'settings' ? role === 'admin' : canEdit(role); }
+  function mayWrite(kind, role, commissions) { return kind === 'settings' ? role === 'admin' : canWriteIssue(role, commissions); }
   function applyDoc(project, row) {
     if (row.kind === 'settings' && row.payload) {
       if (row.payload.settings) project.settings = CSE.model.normalizeSettings(row.payload.settings);
@@ -279,5 +302,5 @@
       if (i >= 0) project.issues[i] = is; else project.issues.push(is);
     }
   }
-  return { itemHash: itemHash, syncItems: syncItems, syncDocs: syncDocs, canEdit: canEdit, canApprove: canApprove, statusFor: statusFor, payloadOf: payloadOf };
+  return { canWriteItem: canWriteItem, canWriteIssue: canWriteIssue, itemHash: itemHash, syncItems: syncItems, syncDocs: syncDocs, canEdit: canEdit, canApprove: canApprove, statusFor: statusFor, payloadOf: payloadOf };
 });

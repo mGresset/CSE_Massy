@@ -47,7 +47,7 @@
     container.appendChild(stepBar); container.appendChild(stepBody); container.appendChild(stepNav);
     var ctx = {
       scope: opts.scope || 'item', project: p,
-      touch: function () { opts.touch(); updateStepErrors(); refreshMarks(); },
+      touch: function (field) { opts.touch(field); updateStepErrors(); refreshMarks(); },
       render: opts.render || function () { },
       redraw: function () { drawStep(); },
       redrawKeepScroll: redrawKeepingScroll,
@@ -125,9 +125,11 @@
       var returnPage = returnIssue && returnIssue.pages.find(function (x) { return x.id === from.get('page'); });
       function returnToMel() { if (returnPage) App.composerSelect = returnPage.id; App.go('#/mel/' + returnIssue.id); }
       if (args[0] === 'nouvelle') {
+        if (!App.canCreate()) { el.appendChild(h('p', {}, 'Votre compte dispose d’un accès en lecture.')); return; }
         it = C.model.blankItem(args[1] || 'activity');
+        if (!App.canCompose()) it.commission = App.access().commissions[0];
         if (args[2]) it.template = args[2];
-        if (it.type === 'calendar') it.calendar.month = App.refDate().slice(0, 7);
+        if (it.type === 'calendar') it.calendar.month = App.weekDate().slice(0, 7);
         if (it.type === 'rules') it.title = 'Modalités d’inscription aux activités du CSE';
         if (it.type !== 'activity' && it.type !== 'partner') it.categoryId = 'cat-informations';
         p.items.push(it);
@@ -139,6 +141,7 @@
         if (!it) { el.appendChild(h('div', { class: 'alert error' }, 'Fiche introuvable (supprimée ?). ', h('a', { href: '#/bibliotheque' }, 'Retour à la bibliothèque'))); return; }
         if (state.itemId !== it.id) state.step = 'essentiel';
       }
+      if (!App.canEditItem(it)) { App.readItem(el, it); return; }
       state.itemId = it.id;
       var uses = p.issues.filter(function (is) { return is.pages.some(function (pg) { return pg.itemId === it.id; }); });
       var titleEl = h('h1', {}, it.title || 'Nouvelle fiche');
@@ -148,12 +151,12 @@
           App.undoButtons ? App.undoButtons() : null,
           returnIssue ? h('button', { class: 'btn', type: 'button', onclick: returnToMel }, '← Retour à cette diapositive') : null,
           h('button', { class: 'btn', type: 'button', onclick: function () { var c = App.duplicateItem(it); App.go('#/fiche/' + c.id); } }, 'Dupliquer'),
-          h('button', { class: 'btn', type: 'button', onclick: function () { it.archived = !it.archived; touch(); ui.toast(it.archived ? 'Fiche archivée.' : 'Fiche réactivée.'); App.refresh(); } }, it.archived ? 'Désarchiver' : 'Archiver'),
-          h('button', { class: 'btn primary', type: 'button', onclick: function () { App.addToIssue(it); } }, '+ Ajouter au MEL en cours'))));
+          h('button', { class: 'btn', type: 'button', onclick: function () { if (it.autoArchived) { formApi.focusField('date limite'); return; } it.archived = !it.archived; touch(); ui.toast(it.archived ? 'Fiche archivée.' : 'Fiche réactivée.'); App.refresh(); } }, it.autoArchived ? 'Reprogrammer' : it.archived ? 'Désarchiver' : 'Archiver'),
+          App.canCompose() && h('button', { class: 'btn primary', type: 'button', onclick: function () { App.addToIssue(it); } }, '+ Ajouter au MEL en cours'))));
       el.appendChild(h('div', { class: 'scope-banner scope-item' }, h('b', {}, 'Modification de la fiche (toutes les semaines)'),
         ' — ', uses.length ? 'utilisée dans ' + uses.length + ' MEL ; les MEL publiés (figés) ne changent pas.' : 'pas encore utilisée dans un MEL.',
         returnPage ? h('span', {}, ' Pour une correction propre à une semaine, utilisez « Cette semaine uniquement » dans « Composer le MEL ».') : null));
-      if (it.archived) el.appendChild(h('div', { class: 'alert warn' }, 'Fiche archivée : elle n’apparaît plus dans les compositions automatiques.'));
+      if (it.archived) el.appendChild(h('div', { class: 'alert warn' }, it.autoArchived ? 'Inscriptions terminées. Prolongez la date de clôture pour réactiver cette activité.' : 'Cette fiche est archivée.'));
       if (it.legacy) el.appendChild(h('div', { class: 'alert info small' }, 'Fiche reprise d’une version précédente (' + it.legacy.source + '). Les valeurs d’origine sont conservées dans la sauvegarde JSON.'));
 
       var form = h('div', { class: 'card' });
@@ -179,7 +182,7 @@
           h('span', { class: 'spacer' }), h('span', { class: 'small muted' }, 'Statut au ' + D.fmtShort(App.refDate(), true) + ' : '), h('span', { id: 'rubricBox' }))));
       preview.appendChild(h('div', { class: 'card' }, h('h3', {}, 'Contrôles et lisibilité'), issuesBox));
       var renderPreview = ui.debounce(function () {
-        lastSlides = C.templates.renderItem(it, p, { refDate: App.refDate() });
+        lastSlides = C.templates.renderItem(it, p, { refDate: App.refDate(), issue: App.activeIssue() });
         ui.clear(stage);
         lastSlides.forEach(function (s, i) {
           if (lastSlides.length > 1) stage.appendChild(h('div', { class: 'part-label' }, 'Diapositive ' + (i + 1) + ' / ' + lastSlides.length));
@@ -190,7 +193,7 @@
         read.className = 'readability ' + r.level;
         read.textContent = 'Lisibilité : ' + r.label + (r.min ? ' · police min. ' + Math.round(r.min * 0.8 * 10) / 10 + ' pt' : '');
         var rb = document.getElementById('rubricBox');
-        if (rb) { ui.clear(rb); ui.rubricChip(C.compose.classify(it, App.refDate(), p.settings)).forEach(function (x) { rb.appendChild(x); }); }
+        if (rb) { ui.clear(rb); ui.rubricChip(C.compose.classify(it, App.refDate(), p.settings, App.activeIssue())).forEach(function (x) { rb.appendChild(x); }); }
         renderIssues();
       }, 90);
       function addIssue(level, msg, action) {
@@ -212,9 +215,9 @@
         if (!issuesBox.children.length) addIssue('ok', 'Aucun problème détecté. Relisez la diapositive avant diffusion.');
       }
       function onAction(a) { if (a.type === 'calendar-day') { C.model.cycleCalendarDay(it.calendar, a.date, state.calBrush && state.calBrush.hours); touch(); renderPreview(); if (formApi.step() === 'calendrier') formApi.redraw(); } }
-      function touch() {
+      function touch(field) {
         it.updatedAt = new Date().toISOString();
-        if (it.editorialStatus === 'approved') { it.editorialStatus = 'review'; ui.toast('Fiche modifiée : statut repassé à « À relire ».'); }
+        if (field !== 'editorialStatus' && it.editorialStatus === 'approved') { it.editorialStatus = 'review'; ui.toast('Fiche modifiée : statut repassé à « À relire ».'); }
         titleEl.textContent = it.title || 'Nouvelle fiche';
         App.save('items');
       }
@@ -263,7 +266,7 @@
     var get = opts.get || function () { return it[key]; };
     var set = opts.set || function (v) { it[key] = v; };
     var s = ui.selectEl(options, get());
-    s.addEventListener('change', function () { set(s.value); ctx.touch(); ctx.render(); if (opts.redraw) ctx.redraw(); });
+    s.addEventListener('change', function () { set(s.value); ctx.touch(key); ctx.render(); if (opts.redraw) ctx.redraw(); });
     return overrideMark(ui.field(opts.label, s, { help: opts.help }), opts.markKey || key, ctx);
   }
   function bindCheck(it, label, get, set, ctx, help, redraw, key) {
@@ -283,6 +286,11 @@
       }
       box.appendChild(bindInput(it, 'title', ctx, { label: it.type === 'partner' ? 'Enseigne / nom du partenaire' : 'Titre', required: true, max: 160, placeholder: it.type === 'activity' ? 'Ex. Circuit découverte des Pouilles' : '' }));
       box.appendChild(bindInput(it, 'subtitle', ctx, { label: it.type === 'rules' ? 'Sous-titre (affiché sous le titre)' : 'Sous-titre / précision (facultatif)', max: 200, placeholder: 'Ex. Vacances de printemps', help: 'Si le sous-titre répète la période saisie dans les dates, elle n’est affichée qu’une fois.' }));
+      if (ctx.scope === 'item') {
+        var access = App.access();
+        box.appendChild(App.canCompose() ? bindInput(it, 'commission', ctx, { label: 'Commission responsable', max: 120 }) :
+          bindSelect(it, 'commission', access.commissions.map(function (name) { return { id: name, label: name }; }), ctx, { label: 'Commission responsable' }));
+      }
       var cats = p.categories.map(function (c) { return { id: c.id, label: c.name }; });
       box.appendChild(h('div', { class: 'cols' },
         bindSelect(it, 'categoryId', cats, ctx, { label: 'Catégorie' }),
@@ -295,7 +303,7 @@
       ], ctx, { label: 'Placement dans le MEL', help: 'Indépendant de la catégorie : permet de placer un concert dans « Annonces ». Une dernière chance automatique reste disponible si le mode automatique est choisi.' }));
       if (ctx.scope !== 'page') {
         box.appendChild(h('p', { class: 'small' }, h('a', { href: '#/parametres' }, 'Gérer les catégories (créer, renommer, réordonner)…')));
-        box.appendChild(bindSelect(it, 'editorialStatus', [{ id: 'draft', label: 'Brouillon' }, { id: 'review', label: 'À relire' }, { id: 'approved', label: 'Validée pour diffusion' }], ctx, { label: 'Validation interne', help: 'Indication de travail en local, signalée avant l’export. Une validation sécurisée (rôles Rédacteur / Relecteur) nécessite l’espace partagé Supabase.' }));
+        box.appendChild(bindSelect(it, 'editorialStatus', [{ id: 'draft', label: 'Brouillon' }, { id: 'review', label: 'À relire' }, { id: 'approved', label: 'Validée pour diffusion' }].filter(function (s) { return s.id !== 'approved' || App.isAdmin() || it.editorialStatus === 'approved'; }), ctx, { label: 'Validation interne', help: 'Indication de travail en local, signalée avant l’export. Une validation sécurisée (rôles Rédacteur / Relecteur) nécessite l’espace partagé Supabase.' }));
       }
     },
     dates: function (box, it, p, ctx) {
@@ -321,10 +329,12 @@
       });
       endInput.min = it.dateStart || ''; // ne modifie pas silencieusement une fiche existante à l'ouverture
       box.appendChild(h('div', { class: 'cols' }, startField, endField));
+      box.appendChild(ui.rangeInput(startInput, endInput));
       box.appendChild(h('div', { class: 'cols' }, bindInput(it, 'timeStart', ctx, { label: 'Heure de début', type: 'time' }), bindInput(it, 'timeEnd', ctx, { label: 'Heure de fin', type: 'time' })));
       box.appendChild(h('div', { class: 'cols' }, bindInput(it, 'location', ctx, { label: 'Lieu / destination', placeholder: 'Ex. Salle des fêtes, Massy' }), bindInput(it, 'address', ctx, { label: 'Adresse (facultatif)' })));
-      box.appendChild(h('fieldset', {}, h('legend', {}, 'Inscriptions'),
-        h('div', { class: 'cols' }, bindInput(it, 'regStart', ctx, { label: 'Ouverture des inscriptions', type: 'date' }), bindInput(it, 'regEnd', ctx, { label: 'Clôture des inscriptions', type: 'date', help: 'Sert au calcul « Dernière chance » et au compteur J−x.' })),
+      var regFields = h('div', { class: 'cols' }, bindInput(it, 'regStart', ctx, { label: 'Ouverture des inscriptions', type: 'date' }), bindInput(it, 'regEnd', ctx, { label: 'Clôture des inscriptions', type: 'date', help: 'Sert au calcul « Dernière chance » et au compteur J−x.' }));
+      var regInputs = regFields.querySelectorAll('input');
+      box.appendChild(h('fieldset', {}, h('legend', {}, 'Inscriptions'), regFields, ui.rangeInput(regInputs[0], regInputs[1]),
         bindSelect(it, 'regStatus', C.model.REG_STATUS, ctx, { label: 'Statut des inscriptions' }),
         bindInput(it, 'regInfo', ctx, { label: 'Modalités d’inscription (facultatif)', rows: 2, placeholder: 'Ex. Inscription sur le portail CSE ou au local du CSE.' }),
         bindCheck(it, 'Forcer en « Dernière chance »', function () { return it.forceLast; }, function (v) { it.forceLast = v; if (v) it.excludeLast = false; }, ctx, 'Exception manuelle : la fiche apparaît en dernière chance même hors fenêtre de ' + p.settings.lastDays + ' jours (jamais si les inscriptions sont closes).', true, 'forceLast'),
@@ -568,7 +578,7 @@
       box.appendChild(h('p', { class: 'small muted', style: { margin: '4px 0' } }, '2. Cliquer sur les jours (ici ou directement sur l’aperçu, où un clic fait défiler Ouvert → Horaire particulier → Fermé → vide). La page ne remonte pas.'));
       var grid = h('div', { class: 'cal-editor', role: 'grid', 'aria-label': 'Jours du mois' });
       ['LUN', 'MAR', 'MER', 'JEU', 'VEN'].forEach(function (d) { grid.appendChild(h('div', { class: 'h' }, d)); });
-      var month = cal.month || App.refDate().slice(0, 7);
+      var month = cal.month || App.weekDate().slice(0, 7);
       for (var d = D.monday(month + '-01'); d.slice(0, 7) <= month; d = D.addDays(d, 1)) {
         var wd = D.weekday(d);
         if (wd === 0 || wd === 6) continue;

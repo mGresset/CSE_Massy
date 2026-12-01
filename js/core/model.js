@@ -375,12 +375,24 @@
     var now = new Date().toISOString();
     return { id: uid('mel'), refDate: ref, week: wk.week, year: wk.year, title: '', numbering: false, status: 'draft', pages: [], suppressed: [], newSeen: {}, createdAt: now, updatedAt: now, version: 1 };
   }
+  function setIssueWeek(issue, weekDate) {
+    var d = CSE.dates, week = d.isoWeek(weekDate);
+    if (!week) return;
+    issue.week = week.week;
+    issue.year = week.year;
+    issue.refDate = d.sendFriday(weekDate);
+  }
+  function weeklyIssue(weekDate) {
+    var issue = blankIssue();
+    setIssueWeek(issue, weekDate);
+    return issue;
+  }
   function normalizeIssue(raw) {
     var o = isObj(raw) ? raw : {};
-    var b = blankIssue(/^\d{4}-\d{2}-\d{2}$/.test(str(o.refDate)) ? o.refDate : '');
+    var b = blankIssue(CSE.dates.isValid(o.refDate) ? o.refDate : '');
     var is = Object.assign({}, b, o);
     is.id = str(o.id).trim() || b.id;
-    is.refDate = /^\d{4}-\d{2}-\d{2}$/.test(str(o.refDate)) ? o.refDate : b.refDate;
+    is.refDate = CSE.dates.isValid(o.refDate) ? o.refDate : b.refDate;
     is.week = clampInt(o.week, 1, 53, b.week);
     is.year = clampInt(o.year, 2000, 2100, b.year);
     is.title = str(o.title, 120);
@@ -444,7 +456,7 @@
     uid: uid, slug: slug, defaultCategories: defaultCategories, normalizeCategories: normalizeCategories, defaultSettings: defaultSettings,
     defaultBanner: defaultBanner, normalizeBanner: normalizeBanner, normalizeAppearance: normalizeAppearance, normalizeVisualEdits: normalizeVisualEdits,
     normalizeSettings: normalizeSettings, normalizeContacts: normalizeContacts, blankItem: blankItem, normalizeItem: normalizeItem,
-    blankPage: blankPage, normalizePage: normalizePage, blankIssue: blankIssue, normalizeIssue: normalizeIssue,
+    blankPage: blankPage, normalizePage: normalizePage, blankIssue: blankIssue, weeklyIssue: weeklyIssue, setIssueWeek: setIssueWeek, normalizeIssue: normalizeIssue,
     blankProject: blankProject, normalizeProject: normalizeProject, categoryOf: categoryOf, categoryName: categoryName
   };
 });

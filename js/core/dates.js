@@ -67,6 +67,44 @@
     var w = (new Date(jan4).getUTCDay() + 6) % 7;
     return fromUTC(jan4 - w * DAY + (week - 1) * 7 * DAY);
   }
+  /** Vendredi d'envoi de la semaine désignée par une de ses dates. */
+  function sendFriday(weekDate) { return addDays(monday(weekDate), -3); }
+  function nextSendFriday(today) { return addDays(today, (5 - weekday(today) + 7) % 7); }
+  function weekLabel(weekDate) {
+    var week = isoWeek(weekDate);
+    return week ? 'Semaine ' + week.week + ' · envoi le ' + fmtDay(sendFriday(weekDate)) : 'Choisissez une date de la semaine.';
+  }
+  /** Dates françaises saisies ou extraites d'une fiche PowerPoint. */
+  function parseRange(value, defaultYear) {
+    var text = String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+      .replace(/[\u00a0\u202f]/g, ' ').replace(/\b1er\b/g, '1');
+    var months = MONTHS.map(function (s) { return s.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); });
+    var empty = { start: '', end: '' };
+    function pair(y1, m1, d1, y2, m2, d2) {
+      var start = y1 + '-' + pad(+m1) + '-' + pad(+d1), end = y2 + '-' + pad(+m2) + '-' + pad(+d2);
+      return isValid(start) && isValid(end) && end >= start ? { start: start, end: end } : empty;
+    }
+    var num = Array.from(text.matchAll(/\b(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4}|\d{2})\b/g));
+    function year(s) { return s.length === 4 ? +s : +s + (+s < 70 ? 2000 : 1900); }
+    if (num.length) {
+      var a = num[0], b = num[1] || a;
+      return pair(year(a[3]), a[2], a[1], year(b[3]), b[2], b[1]);
+    }
+    var month = '(' + months.join('|') + ')';
+    var span = new RegExp('\\b(\\d{1,2})(?:\\s+' + month + ')?(?:\\s+(20\\d{2}))?\\s*(?:[-–—]|\\bau\\b|\\ba\\b|\\bet\\b)\\s*(\\d{1,2})\\s+' + month + '(?:\\s+(20\\d{2}))?\\b');
+    var m = span.exec(text);
+    if (m) {
+      var m1 = months.indexOf(m[2] || m[5]) + 1, m2 = months.indexOf(m[5]) + 1;
+      var roll = m2 < m1 ? 1 : 0;
+      var y1 = +(m[3] || (m[6] ? +m[6] - roll : defaultYear || todayParis().slice(0, 4)));
+      return pair(y1, m1, m[1], +(m[6] || y1 + roll), m2, m[4]);
+    }
+    var singles = Array.from(text.matchAll(new RegExp('\\b(\\d{1,2})\\s+' + month + '\\s+(20\\d{2})\\b', 'g')));
+    if (!singles.length) return empty;
+    var first = singles[0], last = singles[1] || first;
+    return pair(first[3], months.indexOf(first[2]) + 1, first[1], last[3], months.indexOf(last[2]) + 1, last[1]);
+  }
+
   function fmtLong(iso) { var p = parse(iso); return p ? p.d + (p.d === 1 ? 'er' : '') + ' ' + MONTHS[p.m - 1] + ' ' + p.y : ''; }
   function fmtShort(iso, withYear) { var p = parse(iso); return p ? p.d + (p.d === 1 ? 'er' : '') + ' ' + MONTHS_SHORT[p.m - 1] + (withYear ? ' ' + p.y : '') : ''; }
   function fmtDay(iso) { var p = parse(iso); return p ? DAYS[weekday(iso)] + ' ' + fmtLong(iso) : ''; }
@@ -121,8 +159,8 @@
 
   return {
     MONTHS: MONTHS, MONTHS_SHORT: MONTHS_SHORT, DAYS: DAYS,
-    parse: parse, isValid: isValid, utc: utc, todayParis: todayParis, diffDays: diffDays, addDays: addDays,
-    weekday: weekday, monday: monday, isoWeek: isoWeek, isoWeekMonday: isoWeekMonday,
+    parseRange: parseRange, parse: parse, isValid: isValid, utc: utc, todayParis: todayParis, diffDays: diffDays, addDays: addDays,
+    sendFriday: sendFriday, nextSendFriday: nextSendFriday, weekLabel: weekLabel, weekday: weekday, monday: monday, isoWeek: isoWeek, isoWeekMonday: isoWeekMonday,
     fmtLong: fmtLong, fmtShort: fmtShort, fmtDay: fmtDay, fmtDayShort: fmtDayShort, fmtNumeric: fmtNumeric,
     monthLabel: monthLabel, fmtTime: fmtTime, fmtRange: fmtRange, fmtRangeShort: fmtRangeShort,
     countdown: countdown, capital: capital, isoNow: isoNow, pad: pad

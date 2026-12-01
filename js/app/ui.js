@@ -155,8 +155,21 @@
     if (o.help) { var hid = id + '-help'; wrap.appendChild(h('small', { id: hid }, o.help)); control.setAttribute('aria-describedby', hid); }
     return wrap;
   }
+  function rangeInput(start, end) {
+    var year = Number((start.value || CSE.dates.todayParis()).slice(0, 4));
+    var input = h('input', { placeholder: '2 octobre - 3 décembre', type: 'text' });
+    var msg = h('small', { role: 'status' });
+    var apply = h('button', { type: 'button', class: 'btn small', onclick: function () {
+      var range = CSE.dates.parseRange(input.value, year);
+      if (!range.start) { msg.textContent = 'Vérifiez les deux dates et leur ordre.'; input.focus(); return; }
+      start.value = range.start; start.dispatchEvent(new Event('input'));
+      end.value = range.end; end.dispatchEvent(new Event('input'));
+      msg.textContent = CSE.dates.fmtRange(range.start, range.end);
+    } }, 'Appliquer');
+    return h('details', { class: 'range-input' }, h('summary', {}, 'Saisir une plage de dates'), fieldWrap('Période en toutes lettres', input, { help: 'Année proposée si elle est absente : ' + year + '.' }), apply, ' ', msg);
+  }
   function debounce(fn, ms) { var t; return function () { var a = arguments, self = this; clearTimeout(t); t = setTimeout(function () { fn.apply(self, a); }, ms); }; }
 
   CSE.ui = { h: h, clear: clear, toast: toast, dialog: dialog, confirm: confirmDlg, download: download, slug: slug, readFileText: readFileText, pickFile: pickFile,
-    slideFrame: slideFrame, fitAll: fitAll, rubricChip: rubricChip, typeLabel: typeLabel, catChip: catChip, selectEl: selectEl, field: fieldWrap, debounce: debounce };
+    slideFrame: slideFrame, fitAll: fitAll, rubricChip: rubricChip, typeLabel: typeLabel, catChip: catChip, selectEl: selectEl, rangeInput: rangeInput, field: fieldWrap, debounce: debounce };
 })(window);

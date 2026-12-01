@@ -11,6 +11,7 @@
   'use strict';
   var KEY = 'cse-studio-massy:v9:project';
   var SNAP_KEY = 'cse-studio-massy:v9:snapshots';
+  var RESET_KEY = 'cse-studio-massy:v13:reset', resetToken = '';
   var project = null, timer = 0, listeners = [], lastError = '', migrationReport = null;
   /* V10 : historique des modifications (annuler / rétablir), par points de contrôle regroupés. */
   var hist = { undo: [], redo: [], last: '', timer: 0, max: 30 };
@@ -33,7 +34,10 @@
   function serialize(p) { return JSON.stringify(p); }
 
   function load() {
+    if (volatile) { project = CSE.model.blankProject(); return Promise.resolve({ project: project, fresh: true }); }
     var st = ls();
+    resetToken = st && st.getItem(RESET_KEY) || '';
+    if (!volatile && resetToken.indexOf('pending:') === 0) return resumeReset(st, resetToken);
     var raw = st ? st.getItem(KEY) : null;
     if (raw) {
       try {
@@ -112,7 +116,7 @@
     clearTimeout(timer);
     if (volatile) { status('demo'); return true; }
     var st = ls();
-    if (!st || !project) return false;
+    if (!st || !project || (st.getItem(RESET_KEY) || '') !== resetToken) return false;
     try {
       st.setItem(KEY, serialize(project));
       status('saved');
@@ -124,7 +128,7 @@
     }
   }
   /* ---------- Instantanés ---------- */
-  function snapshots() { try { return JSON.parse((ls() || { getItem: function () { return null; } }).getItem(SNAP_KEY) || '[]'); } catch (e) { return []; } }
+  function snapshots() { if (volatile) return []; try { return JSON.parse((ls() || { getItem: function () { return null; } }).getItem(SNAP_KEY) || '[]'); } catch (e) { return []; } }
   function snapshot(reason, p, silent) {
     var st = ls(); if (!st || volatile) return;
     var list = snapshots();
@@ -148,7 +152,7 @@
     var images = CSE.images.exportMap(refs);
     // Signale explicitement des photos manquantes au lieu d’annoncer une sauvegarde complète à tort.
     var missing = refs.filter(function (ref) { return !Object.prototype.hasOwnProperty.call(images, ref); });
-    return Object.assign({ schema: CSE.model.SCHEMA, app: 'CSE Studio V12', exportedAt: new Date().toISOString() }, JSON.parse(serialize(project)),
+    return Object.assign({ schema: CSE.model.SCHEMA, app: 'CSE Studio V13', exportedAt: new Date().toISOString() }, JSON.parse(serialize(project)),
       { images: images, backupWarnings: missing.length ? ['Images absentes du stockage local : ' + missing.length + ' référence(s).'] : [] });
   }
   /** Importe une sauvegarde : mode 'merge' (ajout) ou 'replace' (instantané préalable). */
@@ -186,6 +190,7 @@
   }
   function emptyTrash() { project.trash = []; changed('items'); }
   function legacyPresent() {
+    if (volatile) return [];
     var st = ls(); if (!st) return [];
     return Object.keys(CSE.migrate.KEYS).filter(function (k) { return k !== 'v9' && st.getItem(CSE.migrate.KEYS[k]); }).map(function (k) { return CSE.migrate.KEYS[k]; });
   }
@@ -194,12 +199,53 @@
     legacyPresent().forEach(function (k) { try { o[k] = JSON.parse(st.getItem(k)); } catch (e) { o[k] = st.getItem(k); } });
     return o;
   }
+  async function resumeReset(st, pending) {
+    // Un autre onglet est peut-être en train d'effacer IndexedDB.
+    for (var i = 0; i < 20; i++) {
+      await new Promise(function (resolve) { setTimeout(resolve, 100); });
+      if (st.getItem(RESET_KEY) !== pending) return load();
+    }
+    // Reprendre une remise à zéro confirmée mais interrompue (fermeture du navigateur).
+    var epoch = pending.split(':')[1];
+    await reset(epoch ? Number(epoch) : undefined);
+    return { project: project, fresh: true };
+  }
+  async function reset(generation) {
+    if (volatile) throw Error('La démonstration utilise des données temporaires.');
+    var st = ls();
+    if (!st) throw Error('Stockage local inaccessible.');
+    var next = CSE.model.blankProject();
+    if (Number.isInteger(generation)) next.cloud = { generation: generation };
+    clearTimeout(timer);
+    clearTimeout(hist.timer);
+    var token = CSE.model.uid('reset');
+    var pending = 'pending:' + (Number.isInteger(generation) ? generation : '') + ':' + token;
+    st.setItem(RESET_KEY, pending);
+    resetToken = pending;
+    project = next;
+    // Nettoyer aussi les copies de secours illisibles et les sources migrées.
+    var keys = legacyPresent().concat([KEY, SNAP_KEY]);
+    for (var i = 0; i < st.length; i++) {
+      var k = st.key(i);
+      if (k.indexOf(KEY + ':illisible-') === 0) keys.push(k);
+    }
+    keys.forEach(function (key) { st.removeItem(key); });
+    hist.undo = []; hist.redo = []; hist.last = serialize(next);
+    lastError = ''; migrationReport = null;
+    if (!saveNow()) throw Error('Enregistrement du projet vide impossible.');
+    await CSE.images.clearAll();
+    if (st.getItem(RESET_KEY) !== pending) return;
+    st.setItem(RESET_KEY, token);
+    resetToken = token;
+    emit('replace');
+  }
   function storageUsage() {
+    if (volatile) return { localBytes: 0, images: CSE.images.usage() };
     var st = ls(), bytes = 0;
     try { for (var i = 0; i < st.length; i++) { var k = st.key(i); bytes += (k.length + (st.getItem(k) || '').length) * 2; } } catch (e) { /* ignoré */ }
     return { localBytes: bytes, images: CSE.images.usage() };
   }
-  return { KEY: KEY, undo: undo, redo: redo, canUndo: canUndo, canRedo: canRedo, checkpoint: checkpoint, setVolatile: setVolatile, isVolatile: function () { return volatile; }, load: load, get: get, set: set, changed: changed, saveNow: saveNow, on: on, onStatus: onStatus, snapshot: snapshot, snapshots: snapshots,
+  return { reset: reset, RESET_KEY: RESET_KEY, KEY: KEY, undo: undo, redo: redo, canUndo: canUndo, canRedo: canRedo, checkpoint: checkpoint, setVolatile: setVolatile, isVolatile: function () { return volatile; }, load: load, get: get, set: set, changed: changed, saveNow: saveNow, on: on, onStatus: onStatus, snapshot: snapshot, snapshots: snapshots,
     restoreSnapshot: restoreSnapshot, backupObject: backupObject, importBackup: importBackup, trashItem: trashItem, restoreTrash: restoreTrash, emptyTrash: emptyTrash,
     legacyPresent: legacyPresent, legacyDump: legacyDump, storageUsage: storageUsage, internImages: internImages,
     lastError: function () { return lastError; }, migrationReport: function () { return migrationReport; } };

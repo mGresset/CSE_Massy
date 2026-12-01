@@ -182,32 +182,7 @@
     return Number.isFinite(x) ? x : null;
   }
   function normalizeMoney(value) { var x = moneyNumber(value); return x === null ? '' : String(x); }
-  function pad(n) { return ('0' + Number(n)).slice(-2); }
-  function iso(y, mo, d) {
-    y = Number(y); mo = Number(mo); d = Number(d);
-    if (y < 100) y += y < 70 ? 2000 : 1900;
-    if (y < 2000 || y > 2100 || mo < 1 || mo > 12 || d < 1 || d > 31) return '';
-    var t = new Date(Date.UTC(y, mo - 1, d));
-    return t.getUTCFullYear() === y && t.getUTCMonth() === mo - 1 && t.getUTCDate() === d ? y + '-' + pad(mo) + '-' + pad(d) : '';
-  }
-  var MONTHS = ['janvier','fevrier','mars','avril','mai','juin','juillet','aout','septembre','octobre','novembre','decembre'];
-  function dateRange(s) {
-    var text = String(s || '').replace(/[\u00a0\u202f]/g, ' '), dates = [], m;
-    var num = /\b(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})\b/g;
-    while ((m = num.exec(text))) { var value = iso(m[3], m[2], m[1]); if (value) dates.push(value); }
-    if (dates.length) return { start: dates[0], end: dates[1] || dates[0] };
-    // « du 4 au 15 avril 2027 » (mois commun) ou « 4 avril au 15 mai 2027 ».
-    var low = plain(text), reg = /\b(?:du\s+)?(\d{1,2})(?:\s+([a-z]+))?\s+(?:au|a|et|-)\s+(\d{1,2})\s+([a-z]+)\s+(20\d{2})\b/;
-    m = reg.exec(low);
-    if (m) {
-      var a = MONTHS.indexOf(m[2] || m[4]) + 1, b = MONTHS.indexOf(m[4]) + 1;
-      var start = iso(m[5], a, m[1]), end = iso(m[5], b, m[3]);
-      if (start && end) return { start: start, end: end };
-    }
-    var single = /\b(\d{1,2})\s+([a-z]+)\s+(20\d{2})\b/g;
-    while ((m = single.exec(low))) { var mon = MONTHS.indexOf(m[2]) + 1; var v = iso(m[3], mon, m[1]); if (v) dates.push(v); }
-    return { start: dates[0] || '', end: dates[1] || dates[0] || '' };
-  }
+  function dateRange(value) { return CSE.dates.parseRange(value); }
   function tariffParse(raw, outside) {
     var s = String(raw || ''), out = { enabled: false, mode: 'tranches', outside: outside || '', percent: '', fixed: '', manual: [], overrides: {}, label: '', notes: '' }, warnings = [];
     if (!s.trim()) return { pricing: out, warnings: warnings };
@@ -242,6 +217,7 @@
   }
   function toDraft(slide, settings, categories) {
     var f = slide.fields || {}, warn = [], dates = dateRange(f.dates), regs = dateRange(f.regPeriod);
+    if ([f.dates, f.regPeriod].some(function (value) { return value && dateRange(value).start && !/\d{4}/.test(value) && /[a-zéû]/i.test(value); })) warn.push('Année absente du texte. Vérifiez les années proposées avant d’importer.');
     if (f.dates && !dates.start) warn.push('Dates à vérifier : ' + f.dates);
     if (f.regPeriod && !regs.start) warn.push('Période d’inscription à vérifier : ' + f.regPeriod);
     var outside = normalizeMoney(f.outside);

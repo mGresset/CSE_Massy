@@ -1,13 +1,13 @@
-# CSE Studio V12.1
+# CSE Studio V13
 
-**Application de création et de diffusion des activités du CSE — version 12.1.0.**
+**Application de création et de diffusion des activités du CSE — version 13.0.0.**
 
 CSE Studio permet de centraliser les fiches des commissions, d'importer les activités du PowerPoint « Vie du CSE », de préparer les communications en fonction des dates d'inscription et de composer des MEL hebdomadaires modifiables. L'export est un fichier PowerPoint `.pptx`, importable dans Canva. L'identité graphique de Thales LAS Massy est fournie par défaut et personnalisable.
 
 - [Site GitHub Pages](https://mgresset.github.io/CSE_Massy/)
 - [Compositeur du MEL](https://mgresset.github.io/CSE_Massy/mel.html)
 - [Mode de démonstration fictif](https://mgresset.github.io/CSE_Massy/?demo=1)
-- [Guide de mise à jour V12.1](MISE_A_JOUR_V12_1.md) · [Guide du planning V12](MISE_A_JOUR_V12.md) · [Historique des versions](CHANGELOG.md)
+- [Guide V13 et activation des comptes](MISE_A_JOUR_V13.md) · [Guide du planning V12](MISE_A_JOUR_V12.md) · [Historique des versions](CHANGELOG.md)
 
 ## Le circuit de travail des bénévoles
 
@@ -16,7 +16,7 @@ CSE Studio permet de centraliser les fiches des commissions, d'importer les acti
 1. Importer les diapositives « Fiche d'activité » du PowerPoint des commissions, ou créer les fiches manuellement.
 2. Vérifier les informations, les tarifs et les photos ; confirmer les créations et mises à jour proposées.
 3. Ouvrir **Planning activités**. Renseigner les dates d'ouverture/clôture des inscriptions, la commission et les règles de diffusion.
-4. Choisir la date de diffusion du MEL et vérifier les activités éligibles.
+4. Choisir la semaine du MEL. Le planning vérifie les inscriptions au vendredi de la semaine précédente.
 5. Cliquer sur **Générer le MEL**. Choisir le MEL de cette date (brouillon), reprendre le précédent ou créer un nouveau MEL.
 6. Relire le contenu, compléter la couverture, les permanences et les informations, contrôler la mise en page et les validations internes.
 7. Exporter le PowerPoint, l'importer dans Canva puis diffuser par les canaux habituels. Le MEL peut ensuite être figé comme publié dans CSE Studio.
@@ -25,23 +25,24 @@ CSE Studio permet de centraliser les fiches des commissions, d'importer les acti
 
 | Menu | Fonction |
 |---|---|
-| Tableau de bord | Vue synthétique et accès aux fiches/MEL |
+| Accueil | Vue synthétique et accès aux fiches/MEL |
 | Bibliothèque | Fiches modifiables, recherche, catégories, activités et informations réutilisables |
-| Planning activités | Liste, recherche, filtres commission/statut, dates, diffusion anticipée et génération du MEL |
+| Planning | Liste, recherche, filtres commission/statut, dates, diffusion anticipée et génération du MEL |
 | Importer PPTX | Extraction de la structure Vie du CSE et des images intégrées |
 | Mes MEL | Historique, duplication, statut, archivage et export |
 | Composer le MEL | Organisation des pages, retouches propres à la semaine, aperçu, contrôle final, export |
-| Modèles | Treize modèles graphiques existants |
+| Modèles | Mises en page des fiches et du MEL |
 | Paramètres | Identité, bandeau, couleurs, libellés, tarifs, catégories, seuils et partage facultatif |
-| Sauvegardes & exports | Sauvegarde JSON complète avec photos et restauration |
+| Espace partagé | Connexion par e-mail, synchronisation, comptes et droits par commission |
+| Sauvegardes et exports | Sauvegarde JSON avec photos, restauration et remise à zéro |
 
-## Planning V12 : règles de diffusion
+## Planning et règles de diffusion
 
 Le planning est une vue de la **même bibliothèque**, pas une base de données supplémentaire. Les activités importées apparaissent immédiatement dans la liste. Une mise à jour du PowerPoint peut actualiser une fiche existante au lieu de créer un doublon.
 
 Chaque fiche possède un titre, une commission, des dates d'activité, des dates d'inscription et un mode de diffusion. La commission est distincte de la catégorie éditoriale ; lorsqu'elle manque, la catégorie peut servir de libellé de secours dans la liste.
 
-Le calcul utilise la **date de diffusion choisie**, non la date du jour. Les dates civiles sont interprétées en Europe/Paris. Seuils par défaut : 7 jours d'annonce avant ouverture, 7 jours de dernière chance. Modifiables dans Planning activités ou Paramètres → Règles éditoriales.
+Le calcul utilise le **vendredi d’envoi** de la semaine choisie. Les dates civiles sont interprétées en Europe/Paris. Seuils par défaut : 7 jours d'annonce avant ouverture, 7 jours de dernière chance. Modifiables dans Planning activités ou Paramètres → Règles éditoriales.
 
 | Situation | Comportement par défaut |
 |---|---|
@@ -51,7 +52,7 @@ Le calcul utilise la **date de diffusion choisie**, non la date du jour. Les dat
 | Période d'inscription | Inscriptions en cours |
 | Fin d'inscription proche | Dernière chance, sauf exclusion de cette rubrique |
 | Date de clôture | Encore éligible ce jour-là |
-| Après clôture | Retrait des activités des pages de diffusion |
+| Après clôture | Retrait des pages de diffusion et archivage automatique au lendemain de la clôture réelle |
 | Complet, annulé, archivé ou passé | Non diffusé automatiquement |
 | Dates manquantes/incohérentes | À compléter avant diffusion automatique |
 
@@ -81,35 +82,16 @@ Privilégier les fichiers image importés ou collés. Les images Web sont télé
 
 Les exports PPTX contiennent des textes, formes, liens et images intégrés. Canva peut modifier le rendu selon ses propres polices et importateurs ; contrôler le résultat après import. Aucun ajout direct dans un Canva existant ni envoi de mail n'est activé.
 
-## Installation / mise à jour GitHub Pages
+## Installation et comptes
 
-1. Avant mise à jour, exporter une sauvegarde JSON complète depuis l'application.
-2. Décompresser l'archive V12.1 complète, ou appliquer le correctif **uniquement sur une V12.0**.
-3. Copier les fichiers et dossiers à la racine du dépôt (`index.html`, `mel.html`, `js/`, `css/`, `assets/`, `vendor/`...). Ne pas créer un dossier intermédiaire supplémentaire.
-4. Valider les modifications, attendre GitHub Pages et actualiser la page avec Ctrl+Maj+R.
-5. Vérifier les activités, les images, les réglages, un MEL existant et le nouveau menu Planning activités. Si nécessaire, restaurer la sauvegarde JSON.
+L’application fonctionne en ouvrant `index.html` depuis le site statique. Le stockage local et le format des sauvegardes des versions précédentes sont conservés. Une activité ou une inscription peut être saisie sous forme de plage en français, par exemple « 2 octobre - 3 décembre ».
 
-Le schéma de sauvegarde et les clés de stockage existants sont conservés. Les nouveaux champs ont des valeurs par défaut ; aucune réinitialisation des données n'est demandée.
+Pour travailler à plusieurs, ouvrez **Espace partagé**. Un administrateur peut accorder des droits de rédaction sur une ou plusieurs commissions, donner la lecture seule, désigner un relecteur ou confier la coordination des MEL. La vérification des permissions est appliquée dans PostgreSQL. Le guide décrit l’installation, la migration des anciens comptes, la synchronisation et les deux périmètres d’effacement. [Guide d’installation et d’utilisation V13](MISE_A_JOUR_V13.md)
 
-## Architecture technique et sauvegardes
+## Vérifications
 
-Application HTML/CSS/JavaScript statique. `js/core/model.js` normalise les données, `js/core/compose.js` pilote les règles éditoriales et la planification, `js/app/planning.js` présente le planning, `js/import/vie-du-cse.js` lit le contenu OOXML via JSZip. `js/engine/` gère les mesures, le layout et les modèles ; `js/export/pptx.js` produit le PowerPoint avec PptxGenJS. Les photos sont stockées dans IndexedDB et les données de travail dans le stockage local ; la sauvegarde JSON inclut aussi les médias référencés par les retouches des pages en réserve.
+- `node tests/run.js` exécute les suites de dates, import, composition, droits, synchronisation, compatibilité, mise en page et export PowerPoint.
+- `node tests/e2e/ui-check.js` lance les parcours dans Edge ou Chrome avec un profil temporaire. Ils couvrent notamment les formulaires sur mobile, la consultation intercommissions et la remise à zéro avec rechargement du navigateur.
+- `node tests/integration/v13-access.cjs` exécute les migrations sur une base PostgreSQL éphémère avec PGlite. Installez le module de test `@electric-sql/pglite` ou passez son chemin au script. L’application déployée utilise ses bibliothèques embarquées.
 
-Le partage facultatif Supabase (dossier `supabase/`) conserve son architecture et ses règles de sécurité. Les nouveaux champs font partie des données de fiche et des documents MEL existants. Ne jamais placer une clé service-role ou des documents internes de réunion dans un dépôt public. L'intégration Supabase réelle à plusieurs postes doit être vérifiée par l'administrateur avant diffusion ; aucun nouveau serveur n'est requis pour le mode local.
-
-## Qualité graphique V12.1
-
-- Interface responsive : boutons et libellés repliables, grilles et champs adaptatifs, cartes alignées, menus accessibles sur plusieurs lignes, tableau du planning défilant dans son propre cadre.
-- Diapositives : mesure préalable des majuscules et du gras, taille minimale exacte testée, contrôle du nombre de lignes après ajustement, cadres trop petits signalés, alignement justifié disponible dans l’éditeur graphique.
-- Le rendu HTML et le PowerPoint restent pilotés par le même moteur. Un texte trop long n’est jamais agrandi arbitrairement : les pages de suite restent possibles. Le contrôle final signale les anomalies ; les éléments hors cadre et les textes dépassant leur boîte bloquent l’export dans l’application jusqu’à correction.
-- Les vignettes sans photo emploient un pictogramme vectoriel centré lorsque le libellé de catégorie apparaît déjà à côté.
-
-## Tests et limites connues
-
-- `node tests/run.js` : 27 suites de tests, y compris les 10 contrôles supplémentaires de `tests/v121-layout.test.js`.
-- `python tests/e2e/visual-audit.py . /tmp/cse-audit-v121` : contrôle isolé de 10 vues à 4 largeurs (320, 390, 1024 et 1440 px), et des 28 diapositives du jeu fictif V10 avec photos. Nécessite Python, Playwright et Chromium. Pas d’accès réseau ou de stockage persistant : les interactions complètes ne sont pas certifiées par ce test.
-- `node tests/export-v121-review.js controle-v121.pptx` : génère 28 diapositives de contrôle, couvrant les 13 modèles. Le fichier testé contient 20 médias et a été ouvert dans LibreOffice. Les coordonnées des textes extraits après conversion ne dépassent pas la page. L’inspection graphique des planches complète ces contrôles.
-- `node tests/e2e/ui-check.js` : parcours navigateur historique à lancer sur un serveur autorisé. Le test direct du site local est resté bloqué par l’environnement ; vérifier le parcours réel sur GitHub Pages.
-- L’import réel de Canva et la synchronisation Supabase multi-postes restent à valider. Le template Vie du CSE initial était vierge ; les tests d'import utilisent des données fictives. Les textes ou personnalisations extrêmes peuvent nécessiter une correction ou une diapositive de suite. Conserver les PPTX des MEL publiés : les données des instantanés sont préservées, mais une mise à jour du moteur peut modifier leur rendu si on les réexporte.
-
-Voir le [guide V12.1](MISE_A_JOUR_V12_1.md) et le [CHANGELOG](CHANGELOG.md) pour les changements et le retour arrière.
+[Historique des versions](CHANGELOG.md)

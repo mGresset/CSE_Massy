@@ -1086,9 +1086,9 @@
     if (hNews && compactNews) {
       var ny = y, nh = hNews - 8;
       b.rect(40, ny, 1120, nh, { fill: '#EDF7F0', stroke: C.newBorder, r: 10 });
-      b.pill('Nouveautés', 56, ny + 14, { size: 14, h: 26, fill: C.newText });
+      b.pill('Nouveautés', 56, ny + (nh - 26) / 2, { size: 14, h: 26, fill: C.newText });
       var compactList = news.slice(0, 4).map(function (it) { return it.title; }).join('  ·  ');
-      b.text(compactList, 210, ny + 8, 920, nh - 12, { size: 18, min: 13, color: C.navy, bold: true, valign: 'middle', maxLines: 2, field: 'nouveautés', noScale: true });
+      b.text(compactList, 210, ny + 6, 920, nh - 12, { size: 18, min: 13, color: C.navy, bold: true, valign: 'middle', maxLines: 2, field: 'nouveautés', noScale: true });
       y += hNews + gap;
     } else if (hNews) {
       var ny = y + 14, nh = hNews - 14;
@@ -1096,18 +1096,22 @@
       var lab = data.newsTotal > 1 ? 'Les nouveautés de la semaine' : 'La nouveauté de la semaine';
       var lw = Mx().width(lab.toLocaleUpperCase('fr'), 16, true) * 1.06 + 40;
       b.pill(lab.toLocaleUpperCase('fr'), 600 - lw / 2, ny - 16, { size: 16, h: 32, w: lw, fill: C.newText });
-      var n = news.length, cg = 14, cw = (1120 - 32 - (n - 1) * cg) / n, ch = nh - 32;
+      var n = news.length, cg = 14, cw = (1120 - 32 - (n - 1) * cg) / n, ch = nh - (data.newsTotal > news.length ? 48 : 36);
       news.forEach(function (it, i) {
-        var cx = 56 + i * (cw + cg), cy = ny + 22;
+        var cx = 56 + i * (cw + cg), cy = ny + 18;
         var cat = CSE.model.categoryOf(ctx.project, it), col = cat ? cat.color : C.green;
         var ph = (it.photos || [])[0];
         var pw = Math.min(ch * 1.15, cw * 0.42);
-        b.photo(ph, cx, cy, pw, ch, { color: col, label: cat ? cat.name : '' });
+        b.photo(ph, cx, cy, pw, ch, { color: col, label: cat ? cat.name : it.commission || 'Activité' });
         var tx = cx + pw + 12, tw2 = cw - pw - 12;
-        if (cat) b.text(cat.name, tx, cy, tw2, 20, { size: 14, min: 10, bold: true, color: col, upper: true, maxLines: 1, role: 'label', noScale: true });
-        var tr = b.text(it.title, tx, cy + 22, tw2, ch - 48, { size: n <= 2 ? 24 : 19, min: 13, bold: true, color: C.navy, maxLines: 4, field: 'nouveauté', noScale: true });
         var dt = d.fmtRangeShort(it.dateStart, it.dateEnd);
-        if (dt) b.text(dt, tx, cy + ch - 22, tw2, 22, { size: 14, min: 10, bold: true, color: C.purple, maxLines: 1, role: 'label', noScale: true });
+        var catH = cat ? 22 : 0, dateH = dt ? 24 : 0;
+        var category = cat && b.text(cat.name, tx, cy, tw2, 20, { size: 14, min: 10, bold: true, color: col, upper: true, maxLines: 1, role: 'label', noScale: true });
+        var title = b.text(it.title, tx, cy + catH, tw2, ch - catH - dateH, { size: n <= 2 ? 24 : 19, min: 13, bold: true, color: C.navy, maxLines: 4, field: 'nouveauté', noScale: true });
+        var top = cy + Math.max(0, (ch - catH - title.height - dateH) / 2);
+        if (category && category.item) category.item.y = top;
+        if (title.item) { title.item.y = top + catH; title.item.h = title.height; }
+        if (dt) b.text(dt, tx, top + catH + title.height + 2, tw2, 22, { size: 14, min: 10, bold: true, color: C.purple, maxLines: 1, role: 'label', noScale: true });
       });
       if (data.newsTotal > news.length) b.text('+ ' + (data.newsTotal - news.length) + ' autre(s) nouveauté(s) dans ce MEL', 760, ny + nh - 22, 380, 18, { size: 13, color: C.green, bold: true, align: 'right', role: 'label', noScale: true });
       y += hNews + gap;
@@ -1502,7 +1506,8 @@
     opts = opts || {};
     var ref = opts.refDate || CSE.dates.todayParis();
     var wk = CSE.dates.isoWeek(ref);
-    var issue = { refDate: ref, week: wk.week, year: wk.year, pages: [] };
+    var issue = { refDate: ref, week: wk.week, year: wk.year, pages: [],
+      scheduleEnabled: !!(opts.issue && opts.issue.scheduleEnabled), newSeen: opts.issue && opts.issue.newSeen || {} };
     var page = CSE.model.blankPage('item', { itemId: item.id, template: opts.template || 'auto', density: opts.density || 'auto', split: !!opts.split });
     var proj = Object.assign({}, project, { items: project.items.some(function (x) { return x.id === item.id; }) ? project.items.map(function (x) { return x.id === item.id ? item : x; }) : project.items.concat([item]) });
     return renderPage(page, proj, issue, {});

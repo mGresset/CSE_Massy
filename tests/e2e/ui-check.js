@@ -77,7 +77,12 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); con
   await sleep(400);
   check('Clic sur l’aperçu → champ du formulaire', await evaluate("return (document.activeElement.closest('[data-key]') || {dataset:{}}).dataset.key === 'title'"));
   await evaluate("document.querySelectorAll('.scope-switch button')[1].click(); await new Promise(r => setTimeout(r, 400)); var i = document.querySelector('.props-form [data-key=\"title\"] input'); i.focus(); i.value = 'Subventions : dernier délai le 30 novembre'; i.dispatchEvent(new Event('input', { bubbles: true }));");
-  await sleep(900);
+  // L'aperçu attend la fin de la saisie puis l'insertion du cadre dans le DOM.
+  const previewDeadline = Date.now() + 8000;
+  while (Date.now() < previewDeadline) {
+    if (await evaluate("return document.querySelector('.stage-col [data-field=\"titre\"]')?.textContent === 'Subventions : dernier délai le 30 novembre'")) break;
+    await sleep(100);
+  }
   const a03 = await evaluate("var p = CSE.store.get(), is = p.issues.find(x => x.id === p.activeIssueId), src = p.items.find(x => /Demandes de subvention/.test(x.title)); var pg = is.pages.find(x => x.itemId === src.id); return { lib: src.title, ov: pg.opts.override && pg.opts.override.title, prev: document.querySelector('.stage-col [data-field=\"titre\"]').textContent, chip: !!document.querySelector('.props-form [data-key=\"title\"] .ov-chip'), focus: document.activeElement.tagName };");
   check('A03 · titre propre à la semaine, fiche source intacte', a03.ov === 'Subventions : dernier délai le 30 novembre' && a03.lib === 'Demandes de subvention : date limite de dépôt' && a03.prev === a03.ov && a03.chip && a03.focus === 'INPUT', JSON.stringify(a03));
   await shot('ui-03-compositeur-cette-semaine.png');
@@ -89,7 +94,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); con
   // Contrôle final
   await evaluate("Array.from(document.querySelectorAll('.page-head .btn')).find(b => /Contrôle final/.test(b.textContent)).click();");
   await sleep(1800);
-  check('Contrôle final affiché', await evaluate("var d = document.querySelector('dialog'); return !!d && /diapositives/.test(d.textContent) && d.querySelectorAll('.final-cell').length > 10"));
+  check('Contrôle final affiché', await evaluate("var d = document.querySelector('dialog'); return !!d && /diapositives/.test(d.textContent) && d.querySelectorAll('.final-cell').length > 0 && d.querySelectorAll('.final-cell').length === CSE.templates.renderIssue(CSE.app.p(), CSE.app.activeIssue(), {all:true}).reduce((n,r)=>n+r.slides.length,0)"));
   await shot('ui-04-controle-final.png');
   await evaluate("document.querySelector('dialog .dlg-head .btn').click();");
   await sleep(400);
@@ -124,6 +129,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); con
 
   const errs = await evaluate('return window.__errs');
   check('Aucune erreur JavaScript pendant les parcours', !errs.length, errs.join(' | '));
+  await require('./v13-workspace.cjs')({ send, evaluate, base, check, shot });
   fs.writeFileSync(path.join(OUT, 'ui-check.json'), JSON.stringify(results, null, 1));
   ws.close(); proc.kill(); server.close();
   try { fs.rmSync(profile, { recursive: true, force: true }); } catch (e) { /* profil temporaire */ }

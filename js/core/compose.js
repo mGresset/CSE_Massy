@@ -285,14 +285,13 @@
     issue.scheduleParked = parked;
     return enforceOrder(pages, project, issue);
   }
-  /** Compose automatiquement un numéro. opts.detailPages : une page détaillée par activité. */
+  /** Compose un numéro avec les fiches détaillées de chaque rubrique. */
   function autoCompose(project, issue, opts) {
-    opts = Object.assign({ detailPages: true, upcoming: true }, opts || {});
+    opts = Object.assign({ upcoming: true }, opts || {});
     var M_ = M(), ref = issue.refDate, s = project.settings;
     var live = project.items.filter(function (it) { return !it.archived; });
     var cls = {};
     live.forEach(function (it) { cls[it.id] = classify(it, ref, s, issue); });
-    var of = function (rub) { return live.filter(function (it) { return cls[it.id].rubric === rub; }); };
     var pages = [M_.blankPage('cover')];
     var add = function (it) { pages.push(M_.blankPage('item', { itemId: it.id })); };
     var eligible = function (it) { return issue.scheduleEnabled && it.type === 'activity' ? publication(it, ref, s).include : ['expired', 'closed', 'cancelled', 'archived'].indexOf(cls[it.id].rubric) < 0; };
@@ -304,9 +303,9 @@
     sectionItems('opening').sort(byDate).forEach(add);
     sectionItems('important').sort(function (a, b) { return (cls[b.id].isNew ? 1 : 0) - (cls[a.id].isNew ? 1 : 0) || byDate(a, b); }).forEach(add);
     var last = sectionItems('last').sort(byDeadline);
-    if (last.length) { pages.push(M_.blankPage('last')); if (opts.detailPages) last.forEach(add); }
+    last.forEach(add);
     var news = sectionItems('new').sort(byDate);
-    if (news.length) { pages.push(M_.blankPage('news')); if (opts.detailPages) news.forEach(add); }
+    news.forEach(add);
     sectionItems('ongoing').sort(byDeadline).forEach(add);
     sectionItems('announcements').sort(byDate).forEach(add);
     sectionItems('partners').sort(function (a, b) { return (cls[b.id].isNew ? 1 : 0) - (cls[a.id].isNew ? 1 : 0) || String(a.title).localeCompare(String(b.title), 'fr'); }).forEach(add);
@@ -428,7 +427,8 @@
   function duplicateIssue(project, source, newRef, opts) {
     var M_ = M(), d = D();
     var view = issueView(project, source);
-    var is = M_.blankIssue(newRef);
+    var is = opts && opts.weekDate ? M_.weeklyIssue(opts.weekDate) : M_.blankIssue(newRef);
+    newRef = is.refDate;
     is.scheduleEnabled = opts && opts.scheduleEnabled !== undefined ? opts.scheduleEnabled === true : source.scheduleEnabled === true;
     is.title = source.title || ''; is.numbering = !!source.numbering; is.status = 'draft'; is.sourceIssueId = source.id;
     // Historique des nouveautés : celles annoncées dans le MEL source restent datées de leur 1re annonce.
@@ -449,6 +449,7 @@
     };
     var carried = [];
     (source.pages || []).concat(is.scheduleEnabled ? source.scheduleParked || [] : []).forEach(function (pg) {
+      if (pg.kind === 'news' || pg.kind === 'last') return;
       var c = M_.normalizePage(clone(pg));
       c.id = M_.uid('page');
       if (c.kind === 'item') {
@@ -462,7 +463,7 @@
         if (before !== after) report.moved.push({ label: labelOf(c), from: before, to: after });
         else report.kept.push({ label: labelOf(c) });
         if (announced[it.id] && !cls.isNew && cls.newSince) report.notNewAnymore.push({ label: it.title, since: cls.newSince });
-        if (it.type === 'calendar' && it.calendar && it.calendar.month && it.calendar.month < newRef.slice(0, 7)) report.review.push({ label: it.title, reason: 'calendrier du mois de ' + d.monthLabel(it.calendar.month) + ' : à mettre à jour', itemId: it.id, pageId: c.id, action: 'calendar-month' });
+        if (it.type === 'calendar' && it.calendar && it.calendar.month && it.calendar.month < d.isoWeekMonday(is.week, is.year).slice(0, 7)) report.review.push({ label: it.title, reason: 'calendrier du mois de ' + d.monthLabel(it.calendar.month) + ' : à mettre à jour', itemId: it.id, pageId: c.id, action: 'calendar-month' });
         if (isFrozen(source)) {
           var snapIt = (source.snapshot.items || []).find(function (x) { return x.id === it.id; });
           if (snapIt && snapIt.updatedAt !== it.updatedAt) report.review.push({ label: it.title, reason: 'fiche modifiée dans la bibliothèque depuis la publication du MEL précédent', itemId: it.id, pageId: c.id });
@@ -498,7 +499,46 @@
     is.diffReport = report;
     return { issue: is, report: report };
   }
-  /** Semaine ISO suivante : lundi de la semaine qui suit la date de référence. */
+  /** Une clôture reste valable toute la journée à Paris. */
+  function updateArchives(items, today) {
+    var changed = false;
+    items.forEach(function (it) {
+      var due = it.type === 'activity' && D().isValid(it.regEnd) && it.regEnd < today &&
+        (!it.regStart || (D().isValid(it.regStart) && it.regStart <= it.regEnd));
+      if (due && !it.archived) { it.archived = true; it.autoArchived = true; changed = true; }
+      else if (!due && it.autoArchived) { it.archived = false; delete it.autoArchived; changed = true; }
+    });
+    return changed;
+  }
+  /** Mise à niveau des brouillons, y compris les anciens numéros composés de mosaïques seules. */
+  function prepareDraft(project, issue, beforeChange) {
+    if (isFrozen(issue) || issue.status === 'archived') return false;
+    var target = D().isoWeekMonday(issue.week, issue.year);
+    var all = issue.pages.concat(issue.scheduleParked || []);
+    var summaries = all.some(function (pg) { return pg.kind === 'news' || pg.kind === 'last'; });
+    if (!summaries && issue.refDate === D().sendFriday(target)) return false;
+    if (beforeChange) beforeChange();
+    M().setIssueWeek(issue, target);
+    var existing = new Set(all.filter(function (pg) { return pg.kind === 'item'; }).map(function (pg) { return pg.itemId; }));
+    function details(pages) {
+      var next = [];
+      pages.forEach(function (pg) {
+        if (pg.kind !== 'news' && pg.kind !== 'last') { next.push(pg); return; }
+        if (!pg.included) return;
+        selection(pg, project, issue).forEach(function (it) {
+          if (existing.has(it.id) || (issue.suppressed || []).indexOf('item:' + it.id) >= 0) return;
+          existing.add(it.id);
+          next.push(M().blankPage('item', { itemId: it.id }));
+        });
+      });
+      return next;
+    }
+    if (summaries) {
+      issue.pages = details(issue.pages);
+      issue.scheduleParked = details(issue.scheduleParked || []);
+    }
+    return true;
+  }
   function nextWeekRef(ref) { var d = D(); return d.addDays(d.monday(ref), 7); }
 
   /* ---------- Contrôles ---------- */
@@ -594,7 +634,7 @@
     return out;
   }
 
-  return { publication: publication, refreshScheduled: refreshScheduled, RUBRICS: RUBRICS, SECTIONS: SECTIONS, sectionForPage: sectionForPage, pageKey: pageKey, refreshPreservingEdits: refreshPreservingEdits, classify: classify, selection: selection, coverData: coverData, upcomingRows: upcomingRows, enforceOrder: enforceOrder, moveWithinSection: moveWithinSection,
+  return { updateArchives: updateArchives, prepareDraft: prepareDraft, publication: publication, refreshScheduled: refreshScheduled, RUBRICS: RUBRICS, SECTIONS: SECTIONS, sectionForPage: sectionForPage, pageKey: pageKey, refreshPreservingEdits: refreshPreservingEdits, classify: classify, selection: selection, coverData: coverData, upcomingRows: upcomingRows, enforceOrder: enforceOrder, moveWithinSection: moveWithinSection,
     autoCompose: autoCompose, checkItem: checkItem, duplicates: duplicates, audit: audit, validUrl: validUrl, linkOf: linkOf, findItem: findItem,
     byDate: byDate, byDeadline: byDeadline, itemsWith: itemsWith,
     OVERRIDE_FIELDS: OVERRIDE_FIELDS, effectiveItem: effectiveItem, setOverrides: setOverrides, resetOverride: resetOverride, hasOverrides: hasOverrides,
