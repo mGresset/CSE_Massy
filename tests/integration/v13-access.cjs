@@ -21,18 +21,21 @@ async function main() {
   }
   try {
     await db.exec(`
-      create role anon; create role authenticated;
+      create role anon; create role authenticated; create role service_role;
       create schema auth;
       create table auth.users(id uuid primary key, email text, email_confirmed_at timestamptz);
       create function auth.uid() returns uuid language sql stable as $$
         select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid
       $$;
+      create function auth.jwt() returns jsonb language sql stable as $$ select jsonb_build_object('aal',current_setting('test.aal',true)) $$;
       grant usage on schema auth to authenticated;
     `);
     const migrate = file => db.exec(fs.readFileSync(path.resolve(__dirname, '../../supabase', file), 'utf8'));
     for (const file of ['schema.sql', 'v9_migration.sql', 'v13_migration.sql', 'v13_migration.sql','v14_migration.sql','v14_migration.sql']) await migrate(file);
     await db.query("insert into auth.users values ($1,'admin@example.test',now()),($2,'sports@example.test',now())", [admin, editor]);
     await db.query("insert into cse_members(user_id,role) values($1,'admin')", [admin]);
+    await migrate('v14_1_accounts.sql'); await migrate('v14_1_accounts.sql');
+    await db.query("select set_config('test.aal','aal2',false)");
     await login(admin);
     const grant = (email, role, scopes) => db.query('select cse_set_access($1,$2,$3)', [email,role,scopes]);
     await grant('sports@example.test','editor',['Sports','Culture']);
@@ -76,6 +79,7 @@ async function main() {
     await assert.rejects(add('Sports'), /remise à zéro/);
     await db.query("select set_config('request.headers',$1,false)", [JSON.stringify({'x-client-info':'cse-studio/13 generation/1'})]);
     await add('Sports');
+    await require('./v141-accounts.cjs')({db,login,scalar,admin,editor});
     console.log('PostgreSQL · migrations, lecture, rédaction par commission, attribution, révocation et remise à zéro vérifiées.');
   } finally { await db.close(); }
 }

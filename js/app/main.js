@@ -4,7 +4,7 @@
   var C = root.CSE, ui = C.ui, h = ui.h;
   var App = C.app = C.app || {};
   App.views = App.views || {};
-  App.VERSION = 'V14';
+  App.VERSION = 'V14.1';
   App.updateBrand = function(){var el=document.querySelector('.brand-text small');if(el && App.p().settings)el.textContent=App.p().settings.orgName+' · '+App.p().settings.melTitle;};
   var mainEl = function () { return document.getElementById('main'); };
 
@@ -243,7 +243,7 @@
   var currentView = null;
   function maintainProject() {
     var p = App.p();
-    if (!p) return false;
+    if (!p || App.access().configured && !App.access().role) return false;
     var changed = C.compose.updateArchives(p.items, App.today());
     var saved = false;
     function backupDrafts() {
@@ -256,8 +256,11 @@
   }
   function route() {
     if (!App.access().configured) App.captureWorkflow(App.p());
-    maintainProject();
-    App.updateBrand();
+    var locked=App.access().configured && !App.access().role;
+    document.body.classList.toggle('auth-locked', locked);
+    if (!locked) { maintainProject(); App.updateBrand(); }
+    else document.querySelector('.brand-text small').textContent='CSE Studio';
+    document.getElementById('saveStatus').hidden=locked;
     var raw = location.hash.replace(/^#\/?/, '').split('?')[0];
     var parts = raw.split('/').map(decodeURIComponent);
     var name = parts[0] || document.body.dataset.defaultRoute || 'tableau-de-bord';
@@ -324,7 +327,7 @@
       // Mode démonstration (lien « ?demo ») : données fictives en mémoire, aucune écriture locale.
       var photo = function (t) { return C.images.putTemp('img:demo-' + t, C.demoArt.paint(t, 1200, 800)); };
       return C.store.load().then(function () { C.store.set(C.demo.build(App.defaultRefDate(), photo), 'demo'); return { demo: true }; });
-    }) : C.images.init().then(C.store.load);
+    }) : App.cloud.init().then(function(locked){return locked || C.images.init().then(C.store.load);});
     start.then(function (res) {
       C.store.checkpoint();
       st.textContent = demoMode ? 'Démonstration : rien n’est enregistré' : '✓ Enregistré sur cet appareil';
@@ -333,7 +336,8 @@
       if (C.store.lastError()) ui.toast(C.store.lastError(), 'error');
       window.addEventListener('hashchange', route);
       // Attendre la vérification des droits avant d'ouvrir une vue modifiable.
-      return Promise.resolve(demoMode ? null : App.cloud.init()).then(function () {
+      return Promise.resolve().then(function () {
+        if (!demoMode) App.cloud.start();
         App.startWorkflow();
         route();
         function checkDay() { if (maintainProject()) App.refresh(); }
@@ -345,6 +349,7 @@
       mainEl().replaceChildren(h('div', { class: 'alert error' }, 'Démarrage impossible : ' + e.message));
     });
     window.addEventListener('keydown', function (e) {
+      if(App.access().configured && !App.access().role)return;
       var k = e.key.toLowerCase(), mod = (e.ctrlKey || e.metaKey) && !e.altKey;
       if (mod && k === 's') {
         e.preventDefault();

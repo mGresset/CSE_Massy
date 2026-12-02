@@ -1,5 +1,12 @@
 # Historique CSE Studio
 
+## V14.1.0 — Connexion et approbation des membres
+
+- Connexion par mot de passe, invitation, récupération et demandes d’accès depuis l’accueil.
+- Premier administrateur désigné dans la configuration privée, validation des droits en base et second facteur obligatoire pour les administrateurs.
+- File d’envoi des invitations et notifications avec reprise après erreur. Cache de travail séparé par compte et effacement à la déconnexion.
+- Assistant d’installation et parcours de migration dans le guide intégré.
+
 ## V14.0.0 — Relecture des commissions et suivi des envois
 
 - Confirmation par commission et par numéro, avec retour en relecture après modification des fiches concernées.

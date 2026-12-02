@@ -1,0 +1,14 @@
+project_id = "cse-studio"
+
+[auth]
+enable_signup = false
+minimum_password_length = 12
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
+
+# L'entrée publique ne peut que déposer une demande. Le traitement administratif vérifie le JWT en base.
+[functions.cse-accounts]
+verify_jwt = false
+

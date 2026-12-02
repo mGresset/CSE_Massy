@@ -12,6 +12,12 @@
   var KEY = 'cse-studio-massy:v9:project';
   var SNAP_KEY = 'cse-studio-massy:v9:snapshots';
   var RESET_KEY = 'cse-studio-massy:v13:reset', resetToken = '';
+  var accountScope='', locked=false;
+  function useAccount(scope) {
+    accountScope=scope;
+    if (scope) { KEY+=':'+scope; SNAP_KEY+=':'+scope; RESET_KEY+=':'+scope; }
+  }
+  function lock() { locked=true; project=CSE.model.blankProject(); return {project:project}; }
   var project = null, timer = 0, listeners = [], lastError = '', migrationReport = null;
   /* V10 : historique des modifications (annuler / rétablir), par points de contrôle regroupés. */
   var hist = { undo: [], redo: [], last: '', timer: 0, max: 30 };
@@ -47,7 +53,7 @@
         if (!empty || !legacyPresent().length) return Promise.resolve({ project: project, migrated: false });
       } catch (e) { lastError = 'Sauvegarde locale V9 illisible : ' + e.message + '. Elle est conservée telle quelle sous une clé de secours.'; console.error(e); try { st.setItem(KEY + ':illisible-' + Date.now(), raw); } catch (e2) { /* ignoré */ } }
     }
-    var legacy = st ? CSE.migrate.fromLegacyStorage(st) : null;
+    var legacy = st && !accountScope ? CSE.migrate.fromLegacyStorage(st) : null;
     if (legacy) {
       project = legacy.project;
       migrationReport = legacy.report;
@@ -114,6 +120,7 @@
   function setVolatile(v) { volatile = !!v; }
   function saveNow() {
     clearTimeout(timer);
+    if (locked) return false;
     if (project && CSE.app && CSE.app.captureWorkflow) CSE.app.captureWorkflow(project);
     if (volatile) { status('demo'); return true; }
     var st = ls();
@@ -129,7 +136,7 @@
     }
   }
   /* ---------- Instantanés ---------- */
-  function snapshots() { if (volatile) return []; try { return JSON.parse((ls() || { getItem: function () { return null; } }).getItem(SNAP_KEY) || '[]'); } catch (e) { return []; } }
+  function snapshots() { if (volatile || locked) return []; try { return JSON.parse((ls() || { getItem: function () { return null; } }).getItem(SNAP_KEY) || '[]'); } catch (e) { return []; } }
   function snapshot(reason, p, silent) {
     var st = ls(); if (!st || volatile) return;
     var list = snapshots();
@@ -153,7 +160,7 @@
     var images = CSE.images.exportMap(refs);
     // Signale explicitement des photos manquantes au lieu d’annoncer une sauvegarde complète à tort.
     var missing = refs.filter(function (ref) { return !Object.prototype.hasOwnProperty.call(images, ref); });
-    return Object.assign({ schema: CSE.model.SCHEMA, app: 'CSE Studio V14', exportedAt: new Date().toISOString() }, JSON.parse(serialize(project)),
+    return Object.assign({ schema: CSE.model.SCHEMA, app: 'CSE Studio V14.1', exportedAt: new Date().toISOString() }, JSON.parse(serialize(project)),
       { images: images, backupWarnings: missing.length ? ['Images absentes du stockage local : ' + missing.length + ' référence(s).'] : [] });
   }
   /** Importe une sauvegarde : mode 'merge' (ajout) ou 'replace' (instantané préalable). */
@@ -199,7 +206,7 @@
     project.trash = []; changed('items');
   }
   function legacyPresent() {
-    if (volatile) return [];
+    if (accountScope || volatile || locked) return [];
     var st = ls(); if (!st) return [];
     return Object.keys(CSE.migrate.KEYS).filter(function (k) { return k !== 'v9' && st.getItem(CSE.migrate.KEYS[k]); }).map(function (k) { return CSE.migrate.KEYS[k]; });
   }
@@ -254,7 +261,7 @@
     try { for (var i = 0; i < st.length; i++) { var k = st.key(i); bytes += (k.length + (st.getItem(k) || '').length) * 2; } } catch (e) { /* ignoré */ }
     return { localBytes: bytes, images: CSE.images.usage() };
   }
-  return { reset: reset, RESET_KEY: RESET_KEY, KEY: KEY, undo: undo, redo: redo, canUndo: canUndo, canRedo: canRedo, checkpoint: checkpoint, setVolatile: setVolatile, isVolatile: function () { return volatile; }, load: load, get: get, set: set, changed: changed, saveNow: saveNow, on: on, onStatus: onStatus, snapshot: snapshot, snapshots: snapshots,
+  return { lock:lock, useAccount:useAccount, reset: reset, get RESET_KEY(){return RESET_KEY;}, get KEY(){return KEY;}, undo: undo, redo: redo, canUndo: canUndo, canRedo: canRedo, checkpoint: checkpoint, setVolatile: setVolatile, isVolatile: function () { return volatile; }, load: load, get: get, set: set, changed: changed, saveNow: saveNow, on: on, onStatus: onStatus, snapshot: snapshot, snapshots: snapshots,
     restoreSnapshot: restoreSnapshot, backupObject: backupObject, importBackup: importBackup, trashItem: trashItem, restoreTrash: restoreTrash, emptyTrash: emptyTrash,
     legacyPresent: legacyPresent, legacyDump: legacyDump, storageUsage: storageUsage, internImages: internImages,
     lastError: function () { return lastError; }, migrationReport: function () { return migrationReport; } };

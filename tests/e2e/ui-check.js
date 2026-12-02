@@ -130,6 +130,7 @@ function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); con
   const errs = await evaluate('return window.__errs');
   check('Aucune erreur JavaScript pendant les parcours', !errs.length, errs.join(' | '));
   await require('./v13-workspace.cjs')({ send, evaluate, base, check, shot });
+  await require('./v141-login.cjs')({send,evaluate,base,check,shot});
   fs.writeFileSync(path.join(OUT, 'ui-check.json'), JSON.stringify(results, null, 1));
   ws.close(); proc.kill(); server.close();
   try { fs.rmSync(profile, { recursive: true, force: true }); } catch (e) { /* profil temporaire */ }

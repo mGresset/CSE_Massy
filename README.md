@@ -1,6 +1,6 @@
-# CSE Studio V14
+# CSE Studio V14.1
 
-**Application de création et de diffusion des activités du CSE — version 14.0.0.**
+**Application de création et de diffusion des activités du CSE — version 14.1.0.**
 
 CSE Studio permet de centraliser les fiches des commissions, d'importer les activités du PowerPoint « Vie du CSE », de préparer les communications en fonction des dates d'inscription et de composer des MEL hebdomadaires modifiables. L'export est un fichier PowerPoint `.pptx`, importable dans Canva. L'identité graphique de Thales LAS Massy est fournie par défaut et personnalisable.
 
@@ -9,11 +9,17 @@ CSE Studio permet de centraliser les fiches des commissions, d'importer les acti
 - [Mode de démonstration fictif](https://mgresset.github.io/CSE_Massy/?demo=1)
 - [Guide d’utilisation intégré](guide.html) · [Guide V13 et activation des comptes](MISE_A_JOUR_V13.md) · [Guide du planning V12](MISE_A_JOUR_V12.md) · [Historique des versions](CHANGELOG.md)
 
+## Connexion et première installation
+
+Le site d’équipe ouvre sur **Se connecter** avec une adresse e-mail et un mot de passe. **Demander un accès** transmet la demande aux administrateurs. Ils peuvent aussi inviter une personne directement. Le premier administrateur utilise l’adresse désignée dans les secrets du projet puis enregistre un second facteur TOTP.
+
+Le [manuel d’installation](guide.html#supabase) prépare les fichiers de configuration et les migrations pour un projet neuf ou existant. Il décrit les réglages Auth, la fonction `cse-accounts`, le service d’envoi Resend et la reprise automatique des livraisons. Depuis une V14 partagée, appliquez la [migration des comptes](supabase/v14_1_accounts.sql) et le [travail planifié de messagerie](supabase/account_mail_cron.sql) avec l’URL de votre projet. Les membres existants définissent leur mot de passe depuis **Mot de passe oublié / première activation**. Avant migration, sauvegardez les travaux restés sur les anciens postes.
+
 ## Suivi du MEL en V14
 
 Depuis **Mes MEL → Suivi du numéro**, les commissions confirment leur relecture. Une correction rouvre le suivi de la commission concernée sur le brouillon. Après diffusion par sa messagerie, la coordination peut consigner la date réelle. Sur chaque fiche, **Commentaires et historique** regroupe les discussions et les changements avec les anciennes et nouvelles valeurs.
 
-Pour mettre à jour un espace V13 ou V13.1, exécuter la [migration V14](supabase/v14_migration.sql), déployer les fichiers du site puis synchroniser depuis un compte de coordination. Les installations neuves suivent l’ordre des quatre scripts dans le [manuel Supabase](guide.html#supabase). Les parcours avec exemples figurent dans les chapitres [Discussion et historique](guide.html#discuter) et [Suivi du numéro](guide.html#suivi).
+La mise à jour depuis V13, V13.1 ou V14 est détaillée dans le [manuel](guide.html#supabase). Les parcours avec exemples figurent dans les chapitres [Discussion et historique](guide.html#discuter) et [Suivi du numéro](guide.html#suivi).
 
 ## Le circuit de travail des bénévoles
 

@@ -6,6 +6,10 @@
   var CONFIG_KEY = 'cse-studio-massy:v9:cloud-config', SESSION_KEY = 'cse-studio-massy:v9:cloud-session';
   var config = null, session = null, user = null, role = null, lastReport = null, busy = false, notice = '';
   var commissions = [], generation = 0;
+  var authStage='', activation=null, identity='', opened=false, leaving=false;
+  var OWNER='cse-studio-massy:legacy-owner', END='cse-studio-massy:logout', LOCAL='cse-studio-massy:local-mode';
+  var EXIT_NOTICE='cse-studio-massy:exit-notice';
+  var PENDING_KEY='cse-studio-massy:choose-password';
   var POLL_MS = 60000, EDIT_MS = 3000;
   var AUTO_KEY = 'cse-studio-massy:v13:auto-sync', enabled = true;
   var timer = 0, flight = null, dirty = true, deferred = false, redraw = false, resetRequired = false;
@@ -19,6 +23,7 @@
     var c = root.CSE_CLOUD_CONFIG || readJSON(localStorage, CONFIG_KEY);
     config = c && validOrigin(c.url) && c.key ? { url: validOrigin(c.url), key: String(c.key) } : null;
     session = readJSON(sessionStorage, SESSION_KEY);
+    if (session && (!config || session.origin && session.origin!==config.url)) session=null;
   }
   function headers(auth) { var hd = { apikey: config.key, 'Content-Type': 'application/json' }; if (auth !== false && session && session.access_token) hd.Authorization = 'Bearer ' + session.access_token; return hd; }
   function parse(res) {
@@ -33,15 +38,22 @@
     });
   }
   function setSession(s) {
-    session = { access_token: s.access_token, refresh_token: s.refresh_token, expires_at: s.expires_at || Math.floor(Date.now() / 1000) + (Number(s.expires_in) || 3600) };
+    session = { origin: config.url, access_token: s.access_token, refresh_token: s.refresh_token, expires_at: s.expires_at || Math.floor(Date.now() / 1000) + (Number(s.expires_in) || 3600) };
     sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
   }
+  var refreshing=null;
   function refresh() {
+    if (refreshing) return refreshing;
     if (!session || !session.refresh_token) return Promise.reject(Error('Session expirée : reconnectez-vous.'));
-    return fetch(config.url + '/auth/v1/token?grant_type=refresh_token', { method: 'POST', signal: AbortSignal.timeout(30000), headers: headers(false), body: JSON.stringify({ refresh_token: session.refresh_token }) }).then(parse).then(setSession, function (e) {
-      if (e.status === 400) e.status = 401;
-      throw e;
-    });
+    var previous=session;
+    refreshing=fetch(config.url+'/auth/v1/token?grant_type=refresh_token',{
+      method:'POST',signal:AbortSignal.timeout(30000),headers:headers(false),
+      body:JSON.stringify({refresh_token:previous.refresh_token})
+    }).then(parse).then(function(next){
+      if (!session || session.refresh_token!==previous.refresh_token) throw Error('La session a changé.');
+      setSession(next);
+    },function(e){if(e.status===400)e.status=401;throw e;}).finally(function(){refreshing=null;});
+    return refreshing;
   }
   function api(path, opts) {
     opts = opts || {};
@@ -50,18 +62,44 @@
     var pre = (session.expires_at || 0) < Math.floor(Date.now() / 1000) + 60 ? refresh() : Promise.resolve();
     return pre.then(function () { return fetch(config.url + path, { method: opts.method || 'GET', signal: AbortSignal.timeout(30000), headers: Object.assign(headers(), { 'x-client-info': 'cse-studio/13 generation/' + generation }, opts.headers || {}), body: opts.body }); }).then(parse);
   }
-  /** Lien magique reçu : #access_token=…&refresh_token=… (à traiter avant la navigation). */
   function consumeHash() {
     loadConfig();
-    var hs = location.hash.replace(/^#/, '');
-    if (!/access_token=|error_description=/.test(hs)) return false;
-    var p = new URLSearchParams(hs);
-    if (p.get('access_token') && p.get('refresh_token')) { setSession({ access_token: p.get('access_token'), refresh_token: p.get('refresh_token'), expires_in: p.get('expires_in') }); notice = 'Lien de connexion reçu : vérification des droits…'; }
-    if (p.get('error_description')) notice = 'Authentification : ' + p.get('error_description');
-    history.replaceState(null, '', location.pathname + location.search + '#/espace-partage');
-    return true;
+    var params=new URLSearchParams(location.hash.slice(1));
+    if (!params.has('activation') && !params.has('access_token') && !params.has('error_description')) return false;
+    if (config && params.get('activation') && ['invite','recovery'].includes(params.get('type'))) {
+      activation={token_hash:params.get('activation'),type:params.get('type')}; authStage='activate';
+    } else notice='Ce lien est ancien ou a expiré. Utilisez « Mot de passe oublié / première activation ».';
+    history.replaceState(null,'',location.pathname+location.search+'#/espace-partage'); return true;
   }
-  function rpc(name, args) {
+  function publicPost(path,body) {
+    return fetch(config.url+path,{method:'POST',headers:headers(false),signal:AbortSignal.timeout(20000),body:JSON.stringify(body)}).then(parse);
+  }
+  function sessionAal() {
+    try { return JSON.parse(atob(session.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).aal; } catch { return ''; }
+  }
+  function unconfigured() {
+    return !config && (!!root.CSE_CLOUD_CONFIG || !!localStorage.getItem(OWNER) ||
+      !(localStorage.getItem(LOCAL) || localStorage.getItem(C.store.KEY)));
+  }
+  function bootAgain() { location.replace(location.pathname+location.search+'#/tableau-de-bord'); location.reload(); }
+  function requirePassword(enabled) {
+    if (enabled) sessionStorage.setItem(PENDING_KEY,config.url);
+    else sessionStorage.removeItem(PENDING_KEY);
+  }
+  async function login(email,password) {
+    var data=await publicPost('/auth/v1/token?grant_type=password',{email:email,password:password});
+    setSession(data); requirePassword(false); bootAgain();
+  }
+  async function activate() {
+    var data=await publicPost('/auth/v1/verify',activation);
+    setSession(data); requirePassword(true); activation=null; bootAgain();
+  }
+  async function choosePassword(password) {
+    await api('/auth/v1/user',{method:'PUT',body:JSON.stringify({password:password})});
+    requirePassword(false); bootAgain();
+  }
+  function dispatch() { return api('/functions/v1/cse-accounts',{method:'POST',body:'{"action":"dispatch"}'}); }
+    function rpc(name, args) {
     return api('/rest/v1/rpc/' + name, { method: 'POST', body: JSON.stringify(args || {}) });
   }
   function whoami() {
@@ -70,25 +108,73 @@
       user = u;
       return rpc('cse_claim_access').then(function () { return api('/rest/v1/cse_members?select=role,commissions&user_id=eq.' + encodeURIComponent(u.id)); });
     }).then(function (rows) {
-      role = Array.isArray(rows) && rows[0] ? rows[0].role : null;
-      commissions = role ? rows[0].commissions : [];
-      if (!role) notice = 'Adresse vérifiée. Demandez à l’administrateur de vous accorder un accès.';
-      else if (/^(Adresse vérifiée|Vérification de la connexion impossible|Lien de connexion reçu)/.test(notice)) notice = '';
+      var member=Array.isArray(rows) && rows[0], pendingPassword=sessionStorage.getItem(PENDING_KEY)===config.url;
+      var factors=(user.factors || []).filter(function (f) { return f.factor_type==='totp' && f.status==='verified'; });
+      role=null; commissions=[]; authStage='';
+      if (member && sessionAal()!=='aal2' && (member.role==='admin' || factors.length) && (!pendingPassword || factors.length)) authStage='mfa';
+      else if (pendingPassword) authStage='choose';
+      else if (member) { role=member.role; commissions=member.commissions; }
+      else notice='Votre compte n’a pas accès à cet espace. Contactez un administrateur.';
       return role;
     });
   }
-  function signIn(email) {
-    var redirect = location.origin + location.pathname;
-    return fetch(config.url + '/auth/v1/otp?redirect_to=' + encodeURIComponent(redirect), { method: 'POST', headers: headers(false), body: JSON.stringify({ email: email, create_user: true }) }).then(parse);
-  }
   function signOut(silent) {
     clearTimeout(timer);
+    requirePassword(false); activation=null; authStage='';
     session = null; user = null; role = null; commissions = []; lastReport = null;
     dirty = true; resetRequired = deferred = redraw = false; lastCheck = failure = ''; failures = retryAt = 0;
     sessionStorage.removeItem(SESSION_KEY);
-    if (!silent) notice = 'Déconnecté. Les données locales restent disponibles.';
+    if (!silent) notice='Vous êtes déconnecté.';
   }
 
+  async function logout() {
+    if (leaving) return;
+    leaving=true;
+    try {
+      if (flight) await flight.catch(function () {});
+      if (opened) {
+        try {
+          if (!role) throw Error('Session terminée.');
+          var report=await syncNow();
+          if (!report || report.items.errors.length || report.docs.errors.length || report.items.conflicts.length ||
+            report.docs.conflicts.length || hasLocalWork()) throw Error('Des données restent sur cet appareil.');
+        } catch (e) {
+          var ok=await ui.dialog({title:'Travail local à conserver',body:h('div',{},
+            h('p',{},'La copie locale va être effacée. Vous pouvez la sauvegarder avant de quitter.'),
+            h('button',{class:'btn',type:'button',onclick:function(){App.downloadBackup();}},'Télécharger ma sauvegarde')),
+            buttons:[{label:'Rester connecté',value:false},{label:'Effacer ma copie et quitter',kind:'danger',value:true}]});
+          if (!ok) return;
+        }
+      }
+      clearTimeout(timer);
+      if (session) await api('/auth/v1/logout?scope=local',{method:'POST'}).catch(function () {});
+      if (opened) {
+        role=null; commissions=[]; busy=true;
+        localStorage.setItem(END,JSON.stringify({identity:identity,at:Date.now()}));
+        try { await C.store.reset(); }
+        catch { sessionStorage.setItem(EXIT_NOTICE,'Session fermée. Le nettoyage du stockage a été interrompu. Sur un poste partagé, effacez les données du site dans le navigateur.'); }
+      }
+      signOut(); bootAgain();
+    } finally { leaving=false; busy=false; if (role) schedule(EDIT_MS); }
+  }
+  function hasLocalWork() {
+    var p=App.p();
+    return !!((p.trash || []).length || p.workflow || (p.cloud && (p.cloud.settingsBackups || []).length) ||
+      p.items.some(function(it){return !it.cloud || !it.cloud.id || it.cloud.deleted || C.cloudSync.isRecovery(it) || it.cloud.hash!==C.cloudSync.itemHash(it);}) ||
+      p.issues.some(function(is){return !C.cloudSync.issueInSync(p,is);}));
+  }
+  async function enroll() {
+    for (var old of (user.factors || [])) {
+      if(old.status==='unverified' && (old.friendly_name || '').startsWith('CSE Studio ')) await api('/auth/v1/factors/'+encodeURIComponent(old.id),{method:'DELETE'});
+    }
+    return api('/auth/v1/factors',{method:'POST',body:JSON.stringify({factor_type:'totp',friendly_name:'CSE Studio '+new Date().toISOString()})});
+  }
+  async function verifyFactor(id,code) {
+    var path='/auth/v1/factors/'+encodeURIComponent(id);
+    var challenge=await api(path+'/challenge',{method:'POST',body:'{}'});
+    var data=await api(path+'/verify',{method:'POST',body:JSON.stringify({challenge_id:challenge.id,code:code})});
+    setSession(data); bootAgain();
+  }
   function embed(ref) { return C.images.url(ref); }
   function intern(dataUrl) { return C.images.put(dataUrl); }
   async function activityId(localId) {
@@ -146,7 +232,7 @@
   }
   function schedule(delay) {
     clearTimeout(timer);
-    if (!enabled || !session || resetRequired || document.hidden || navigator.onLine === false) return;
+    if (!enabled || !role || leaving || !session || resetRequired || document.hidden || navigator.onLine === false) return;
     timer = setTimeout(function () { syncNow(true).catch(function () { /* État affiché et nouvelle tentative planifiée. */ }); }, Math.max(delay, retryAt - Date.now()));
   }
   function flushView() {
@@ -167,6 +253,7 @@
       root.addEventListener('online', function () { retryAt = 0; resume(); showStatus(); });
       root.addEventListener('offline', function () { clearTimeout(timer); showStatus(); });
       root.addEventListener('storage', function (e) {
+        if (e.key===END && e.newValue && JSON.parse(e.newValue).identity===identity) { signOut(true); location.reload(); return; }
         if (e.key !== AUTO_KEY) return;
         enabled = e.newValue !== 'off'; schedule(250);
         var toggle = document.querySelector('[data-sync-toggle]');
@@ -181,6 +268,7 @@
     var full = !automatic || dirty;
     dirty = false;
     var nextRole = await whoami();
+    if (!nextRole && opened) { signOut(true); location.reload(); return; }
     if (permissions !== JSON.stringify([role, commissions])) { full = true; App.refresh(); }
     if (!nextRole) return;
     if (automatic && deferred && !full && editing()) return;
@@ -260,8 +348,8 @@
     var panel = h('section', { class: 'accounts-panel' }, h('h3', {}, 'Comptes et commissions'));
     var list = h('div', { class: 'account-list', 'aria-live': 'polite' }, 'Chargement des comptes…');
     function failure(e) { ui.toast(e.message, 'error'); }
-    function form(account) {
-      var email = h('input', { type: 'email', required: true, value: account && account.email, disabled: !!account });
+    function form(account,request) {
+      var email = h('input', { type: 'email', required: true, value: account ? account.email : request && request.email, disabled: !!(account || request) });
       var mode = account && account.role === 'editor' ? (account.commissions === null ? 'coordination' : account.commissions.length ? 'editor' : 'reader') : account && account.role;
       var select = ui.selectEl([
         { id: 'editor', label: 'Rédaction par commission' }, { id: 'reader', label: 'Lecture seule' },
@@ -269,7 +357,7 @@
         { id: 'admin', label: 'Administration' }
       ], mode || 'editor');
       var names = h('textarea', { rows: 3, placeholder: 'Voyages\nSports' });
-      names.value = (account && account.commissions || []).join('\n');
+      names.value = request ? request.commission : (account && account.commissions || []).join('\n');
       var choices = Array.from(new Set(App.p().items.map(function (it) { return it.commission; }).filter(Boolean))).sort();
       var field = ui.field('Commissions autorisées', names, { help: 'Un nom par ligne. Reprenez le nom indiqué dans la fiche.' });
       choices.forEach(function (name) {
@@ -282,7 +370,7 @@
       select.addEventListener('change', visibility); visibility();
       var error = h('p', { class: 'field-msg warn', role: 'alert' });
       function scopes() { return names.value.split('\n').map(function (v) { return v.trim(); }).filter(Boolean); }
-      ui.dialog({ title: account ? 'Modifier les droits' : 'Autoriser un compte',
+      ui.dialog({ title: account ? 'Modifier les droits' : request ? 'Approuver la demande' : 'Inviter un membre',
         body: h('div', {}, ui.field('Adresse e-mail', email), ui.field('Accès', select), field, error),
         buttons: [{ label: 'Annuler', value: false }, { label: 'Enregistrer', value: true, kind: 'primary', validate: function () {
           error.textContent = !email.checkValidity() ? 'Saisissez une adresse e-mail valide.' :
@@ -292,11 +380,35 @@
       }).then(function (ok) {
         if (!ok) return;
         var m = select.value;
-        return rpc('cse_set_access', { address: email.value.trim(), member_role: ['reader','coordination'].includes(m) ? 'editor' : m,
-          scopes: m === 'editor' ? scopes() : m === 'reader' ? [] : null }).then(refreshList);
+        var args={address:email.value.trim(),member_role:['reader','coordination'].includes(m)?'editor':m,
+          scopes:m==='editor'?scopes():m==='reader'?[]:null};
+        if (account) return rpc('cse_set_access',args).then(refreshList);
+        return rpc('cse15_decide',Object.assign(args,{request_id:request?request.id:null,decision:'invite'})).then(sendQueued);
       }).catch(failure);
     }
+    var requests=h('div',{class:'account-requests'}), mail=h('p',{class:'small muted',role:'status'});
+    async function sendQueued() {
+      try { await dispatch(); } catch { ui.toast('Décision enregistrée. L’envoi reste en attente.','error'); }
+      return refreshList();
+    }
+    function refreshRequests() {
+      return Promise.all([rpc('cse15_requests'),rpc('cse15_mail_status')]).then(function (parts) {
+        ui.clear(requests); ui.clear(mail);
+        requests.appendChild(h('h4',{},'Demandes en attente'));
+        if (!parts[0].length) requests.appendChild(h('p',{class:'small muted'},'Aucune demande en attente.'));
+        parts[0].forEach(function (r) {
+          requests.appendChild(h('div',{class:'account-row'},h('div',{class:'grow'},h('strong',{},r.full_name),h('p',{},r.email+' · '+r.commission)),
+            h('button',{class:'btn small',onclick:function(){form(null,r);}},'Examiner'),
+            h('button',{class:'btn small',onclick:async function(){
+              if(await ui.confirm('Refuser la demande',r.full_name+' · '+r.email,'Refuser'))
+                rpc('cse15_decide',{address:r.email,member_role:null,scopes:null,request_id:r.id,decision:'reject'}).then(refreshList).catch(failure);
+            }},'Refuser')));
+        });
+        if(parts[1]) mail.appendChild(h('span',{},parts[1]+' e-mail(s) en attente. ',h('button',{class:'btn small',onclick:sendQueued},'Relancer la livraison')));
+      }).catch(function(){requests.textContent='Demandes indisponibles. Vérifiez la migration des comptes.';});
+    }
     function refreshList() {
+      refreshRequests();
       return rpc('cse_list_accounts').then(function (accounts) {
         ui.clear(list);
         accounts.forEach(function (account) {
@@ -313,9 +425,9 @@
         });
       }, function (e) { list.textContent = 'Liste indisponible. ' + e.message; });
     }
-    panel.appendChild(h('p', { class: 'small muted' }, 'Autorisez une adresse, puis demandez au bénévole d’ouvrir l’espace partagé et de demander son lien de connexion.'));
-    panel.appendChild(h('button', { class: 'btn primary', type: 'button', onclick: function () { form(null); } }, 'Autoriser un compte'));
-    panel.appendChild(list); refreshList();
+    panel.appendChild(h('p', { class: 'small muted' }, 'Invitez une personne ou examinez sa demande. Vous choisissez son rôle et ses commissions.'));
+    panel.appendChild(h('button', { class: 'btn primary', type: 'button', onclick: function () { form(null); } }, 'Inviter un membre'));
+    panel.appendChild(list); panel.appendChild(requests); panel.appendChild(mail); refreshList();
     return panel;
   }
   function canShareIssue(r) { return C.cloudSync && C.cloudSync.canWriteIssue(r, commissions); }
@@ -327,42 +439,11 @@
       box.appendChild(h('p', { class: 'small muted' }, 'Chaque navigateur garde une copie locale. Une fois connecté, votre travail est envoyé après quelques secondes. L’application vérifie les changements de l’équipe toutes les minutes lorsque l’onglet est visible.'));
       box.appendChild(h('p', { class: 'small muted' }, 'Chaque membre peut lire les diapositives de toutes les commissions. Le rédacteur modifie les fiches qui lui sont attribuées. La coordination assemble le MEL, le relecteur valide les fiches et l’administrateur gère les accès. En cas de modifications simultanées, consultez le bilan de synchronisation pour retrouver votre copie locale.'));
       if (notice) box.appendChild(h('div', { class: 'alert info small' }, notice));
-      var url = h('input', { type: 'url', value: config ? config.url : '', placeholder: 'https://votre-projet.supabase.co' });
-      var key = h('input', { value: config ? config.key : '', placeholder: 'sb_publishable_… ou clé anon publique' });
-      var save = h('button', { class: 'btn', type: 'button', onclick: async function () {
-        var o = validOrigin(url.value.trim()), k = key.value.trim();
-        if (!o || !k) return ui.toast('URL HTTPS et clé publique requises.', 'error');
-        var publicKey = /^sb_publishable_[a-zA-Z0-9_-]+$/.test(k);
-        if (!publicKey) {
-          try { publicKey = JSON.parse(atob(k.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).role === 'anon'; } catch (e) { /* format inconnu */ }
-        }
-        if (!publicKey) return ui.toast('Utilisez la clé publique publishable ou anon du projet.', 'error');
-        save.disabled = true;
-        try {
-          await fetch(o + '/auth/v1/settings', { headers: { apikey: k } }).then(parse);
-          localStorage.setItem(CONFIG_KEY, JSON.stringify({ url: o, key: k }));
-          loadConfig(); signOut(true); notice = 'Configuration enregistrée sur cet appareil.'; App.refresh();
-        } catch (e) { ui.toast('Configuration à vérifier. ' + e.message, 'error'); }
-        finally { save.disabled = false; }
-      } }, 'Enregistrer la configuration');
-      if (!root.CSE_CLOUD_CONFIG && (!config || role === 'admin')) box.appendChild(h('details', { open: !config }, h('summary', {}, 'Configuration (administrateur)'),
-        h('div', { style: { marginTop: '10px' } }, ui.field('URL du projet Supabase', url), ui.field('Clé publique (publishable / anon)', key, { help: 'Clé publique uniquement. Appliquer d’abord schema.sql, v9_migration.sql, v13_migration.sql puis v14_migration.sql (voir README).' }), save,
-          config ? h('button', { class: 'btn ghost', type: 'button', onclick: function () { localStorage.removeItem(CONFIG_KEY); signOut(true); loadConfig(); notice = 'Configuration supprimée.'; App.refresh(); } }, 'Retirer') : null)));
       if (!config) { renderRecovery(); return; }
-      if (!session) {
-        var email = h('input', { type: 'email', placeholder: 'prenom.nom@…', autocomplete: 'email' });
-        box.appendChild(h('div', { class: 'row', style: { marginTop: '12px' } }, h('div', { style: { flex: 1, minWidth: '220px' } }, ui.field('Adresse e-mail d’un bénévole autorisé', email)),
-          h('button', { class: 'btn primary', type: 'button', onclick: function (e) {
-            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim())) return ui.toast('Adresse e-mail invalide.', 'error');
-            e.currentTarget.disabled = true;
-            signIn(email.value.trim()).then(function () { notice = 'Lien de connexion envoyé : ouvrez l’e-mail sur cet appareil.'; draw(); }, function (err) { ui.toast('Envoi impossible : ' + err.message, 'error'); draw(); });
-          } }, '✉ Recevoir un lien de connexion')));
-        return;
-      }
       box.appendChild(h('div', { class: 'row', style: { marginTop: '12px' } },
         h('span', { class: 'chip ' + (role ? 'ok' : 'warn') }, user ? (user.email || 'Connecté') + (role ? ' · ' + roleLabel(role, commissions) : ' · sans accès') : 'Vérification…'),
         role ? h('button', { class: 'btn primary', type: 'button', 'data-sync-action': '', disabled: busy, onclick: function () { syncNow().catch(function (err) { ui.toast(err.message, 'error'); }); } }, '☁ Synchroniser maintenant') : null,
-        h('button', { class: 'btn ghost', type: 'button', 'data-sync-action': '', disabled: busy, onclick: function () { if (!busy) { signOut(); App.refresh(); } } }, 'Se déconnecter')));
+        h('button', { class: 'btn ghost', type: 'button', 'data-sync-action': '', disabled: busy, onclick: function () { if (!busy) logout().catch(function(e){ui.toast(e.message,'error');}); } }, 'Se déconnecter')));
       if (role) {
         var toggle = h('input', { type: 'checkbox', 'data-sync-toggle': '', checked: enabled });
         toggle.addEventListener('change', function () {
@@ -440,13 +521,26 @@
     consumeHash: consumeHash,
     init: async function () {
       loadConfig();
-      if (!config || !session || C.store.isVolatile()) return;
-      try { await whoami(); } catch (e) {
-        notice = 'Vérification de la connexion impossible. ' + e.message;
-        if ([400, 401, 403].includes(e.status)) { signOut(true); return; }
+      if (sessionStorage.getItem(EXIT_NOTICE)) { notice=sessionStorage.getItem(EXIT_NOTICE); sessionStorage.removeItem(EXIT_NOTICE); }
+      if (config && session && !activation) {
+        try { await whoami(); } catch(e) {
+          if ([400,401,403].includes(e.status)) signOut(true);
+          notice='Connexion à vérifier. Réessayez ou reconnectez-vous.';
+        }
       }
-      startAuto();
+      if (!config && !unconfigured()) return;
+      if (!role) { C.images.useMemory(); return C.store.lock(); }
+      identity=config.url+'|'+user.id;
+      localStorage.setItem(OWNER,'shared');
+      var scope=encodeURIComponent(identity);
+      C.store.useAccount(scope); C.images.useAccount(scope); opened=true;
     },
+    start:function(){if(role) startAuto();},
+    gate:function(){return App.authScreen({configured:!!config, stage:authStage, session:!!session,
+      user:user, notice:notice, login:login, activate:activate, choosePassword:choosePassword, enroll:enroll, verifyFactor:verifyFactor,
+      recover:function(email){return publicPost('/functions/v1/cse-accounts',{action:'recover',email:email});},
+      request:function(data){return publicPost('/functions/v1/cse-accounts',Object.assign({action:'request'},data));},
+      logout:logout, local: !config && !root.CSE_CLOUD_CONFIG && !localStorage.getItem(OWNER) ? function(){localStorage.setItem(LOCAL,'1');bootAgain();}:null});},
     resetData: async function (shared) {
       if (flight) await flight.catch(function () { /* La remise à zéro permet aussi de récupérer après un ancien partage. */ });
       if (busy || (shared && role !== 'admin')) throw Error('Remise à zéro indisponible.');
@@ -468,6 +562,6 @@
     },
     settingsPanel: settingsPanel,
     sync: syncNow,
-    state: function () { return { configured: !!config, connected: !!role, role: role, commissions: commissions, busy: busy }; }
+    state: function () { return { configured: !!config || unconfigured(), connected: !!role, role: role, commissions: commissions, busy: busy }; }
   };
 })(window);

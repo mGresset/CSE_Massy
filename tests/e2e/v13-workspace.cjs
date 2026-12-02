@@ -15,13 +15,20 @@ module.exports = async function checkV13({ send, evaluate, base, check, shot }) 
   }
   await send('Page.navigate', {url:new URL('guide.html#supabase',url).href});
   await ready("document.readyState==='complete' && document.querySelector('#supabase pre') && document.querySelector('#guide-search')");
-  check('Guide intégré · sommaire, SQL et exemples de configuration', await evaluate("return document.querySelectorAll('.guide-section').length>=12 && [...document.querySelectorAll('#supabase a')].filter(a=>a.href.endsWith('.sql')).length>=3 && document.querySelector('#supabase').textContent.includes('returning role')"));
+  check('Guide intégré · sommaire, SQL et exemples de configuration', await evaluate("return document.querySelectorAll('.guide-section').length>=12 && [...document.querySelectorAll('#supabase a')].filter(a=>a.href.endsWith('.sql')).length>=3 && document.querySelector('#install-site') && document.querySelector('#supabase').textContent.includes('CSE_FIRST_ADMIN_EMAIL')"));
+  await evaluate("const f=document.querySelector('#install-site'); f.elements.project.value='https://cse-test.supabase.co'; f.elements.publicKey.value='sb_publishable_fictif'; f.elements.version.value='4'; f.requestSubmit()");
+  await ready("document.querySelectorAll('#install-result a').length===2");
+  check('14.1 · assistant d’installation pour un projet V14',await evaluate("const [cfg,sql]=await Promise.all([...document.querySelectorAll('#install-result a')].map(async a=>(await fetch(a.href)).text())); return cfg.includes('CSE_CLOUD_CONFIG') && cfg.includes('sb_publishable_fictif') && sql.includes('cse15_start') && sql.includes('https://cse-test.supabase.co/functions/v1/cse-accounts') && !sql.includes('create table if not exists public.cse_activities')"));
   await evaluate("const q=document.querySelector('#guide-search'); q.value='reduction commune'; q.dispatchEvent(new Event('input'))");
   check('Guide intégré · recherche insensible aux accents', await evaluate("return !document.querySelector('#prix-visuels').hidden && document.querySelector('#demarrer').hidden"));
   await send('Emulation.setDeviceMetricsOverride', {width:320,height:820,deviceScaleFactor:1,mobile:false});
   check('Guide intégré · lecture mobile sans défilement horizontal', await evaluate("return document.documentElement.scrollWidth<=321"));
   await send('Emulation.setDeviceMetricsOverride', {width:1600,height:1000,deviceScaleFactor:1,mobile:false});
   await send('Page.navigate', { url: url + '#/parametres' });
+  await ready("document.querySelector('.auth-card')");
+  await evaluate("document.querySelector('.auth-card button').click()");
+  await ready("window.CSE?.app?.p() && !document.querySelector('.auth-card') && document.querySelector('#main h1')");
+  await evaluate("CSE.app.go('#/parametres')");
   await ready("document.querySelector('#set-regles')");
   const fields = await evaluate(`const controls = [...document.querySelectorAll('#set-regles .cols input')];
     return controls.map(c => ({ top: c.getBoundingClientRect().top, left: c.getBoundingClientRect().left }));`);
@@ -119,8 +126,10 @@ module.exports = async function checkV13({ send, evaluate, base, check, shot }) 
           data=row?[row]:[];
         }
       }
+      if(path.endsWith('cse15_requests')) data=[];
+      if(path.endsWith('cse15_mail_status')) data=0;
       if (path.endsWith('cse_list_accounts')) data=accounts;
-      if (path.endsWith('cse_set_access')) {
+      if (path.endsWith('cse_set_access') || path.endsWith('cse15_decide')) {
         const args=JSON.parse(options.body), next=accounts.filter(a=>a.email!==args.address);
         if (args.member_role) next.push({email:args.address,role:args.member_role,commissions:args.scopes,pending:true});
         sessionStorage.setItem('test-accounts',JSON.stringify(next));
@@ -128,6 +137,7 @@ module.exports = async function checkV13({ send, evaluate, base, check, shot }) 
       return Promise.resolve(new Response(JSON.stringify(data),{status:200}));
     };` });
   await evaluate(`localStorage.setItem('cse-studio-massy:v9:cloud-config',JSON.stringify({url:'https://cse.test',key:'test'}));
+    localStorage.setItem(CSE.store.KEY+':'+encodeURIComponent('https://cse.test|test-member'), JSON.stringify(CSE.app.p()));
     sessionStorage.setItem('cse-studio-massy:v9:cloud-session',JSON.stringify({access_token:'test',expires_at:4102444800}));`);
   await send('Page.navigate', { url: url + '?verification=13#/fiche/fixture-1' });
   await ready("document.querySelector('.page-head .lead')?.textContent.includes('Lecture seule')");
@@ -194,7 +204,7 @@ module.exports = async function checkV13({ send, evaluate, base, check, shot }) 
   await send('Page.reload', {});
   await ready("!window.beforeResetReload && window.CSE?.app?.access()?.role==='editor' && document.querySelector('h1')?.textContent==='Votre espace CSE'");
   check('V13 · remise à zéro persistante, images et instantanés effacés', await evaluate("return CSE.app.p().issues.length===0 && CSE.images.usage().count===0 && !CSE.store.canUndo() && !CSE.store.snapshots().length && CSE.app.access().role==='editor'"));
-  await evaluate("sessionStorage.setItem('test-role','admin')");
+  await evaluate("sessionStorage.setItem('test-role','admin'); sessionStorage.setItem('cse-studio-massy:v9:cloud-session',JSON.stringify({access_token:'test.'+btoa(JSON.stringify({aal:'aal2'}))+'.test',expires_at:4102444800}));");
   await send('Page.navigate', {url: url + '?verification=admin#/espace-partage'});
   await ready("document.querySelector('.accounts-panel')");
   await evaluate(`document.querySelector('.accounts-panel button').click();

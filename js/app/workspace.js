@@ -6,6 +6,7 @@
   App.views.shared = {
     title: 'Espace partagé',
     render: function (el) {
+      if (App.access().configured && !App.access().role) { el.appendChild(App.cloud.gate()); return; }
       el.appendChild(h('div', { class: 'page-head' }, h('h1', {}, 'Espace partagé'), h('a', {class:'btn',href:'guide.html'+(C.store.isVolatile() ? '?demo=1' : '')+'#supabase'}, 'Guide du partage et de Supabase')));
       if (C.store.isVolatile()) {
         el.appendChild(h('p', { class: 'card' }, 'La démonstration utilise des données fictives. Ouvrez l’application normale pour vous connecter.'));

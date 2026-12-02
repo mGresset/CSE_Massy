@@ -253,6 +253,6 @@
       });
     }).then(function (blob) { return importBlob(blob, {}); });
   }
-  return { useMemory: useMemory, clearAll: clearAll, init: init, put: put, putTemp: putTemp, url: url, has: has, remove: remove, refsOf: refsOf, designRefsOf: designRefsOf, exportMap: exportMap, importMap: importMap, usage: usage,
+  return { useAccount: function (scope) { if (scope) DB+=':'+scope; }, useMemory: useMemory, clearAll: clearAll, init: init, put: put, putTemp: putTemp, url: url, has: has, remove: remove, refsOf: refsOf, designRefsOf: designRefsOf, exportMap: exportMap, importMap: importMap, usage: usage,
     importFile: importFile, importBlob: importBlob, importUrl: importUrl, compress: compress, hash: hash, status: status, gc: gc, sniff: sniff, probe: probe };
 });

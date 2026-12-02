@@ -1,5 +1,7 @@
-/* CSE Studio V14 · Espace partagé Supabase FACULTATIF. Valeurs PUBLIQUES uniquement.
- * Pour une configuration commune à tous les bénévoles, décommenter et remplir (jamais de clé service_role / sb_secret) :
- * window.CSE_CLOUD_CONFIG = { url: 'https://xxx.supabase.co', key: 'sb_publishable_...' };
- * Sinon, chaque administrateur peut saisir ces valeurs dans Espace partagé → Configuration (administrateur) (enregistrées sur son appareil).
+/* CSE Studio V14.1 · Configuration publique commune du site.
+ * Dans guide.html → Installer Supabase, préparez les fichiers et remplacez celui-ci
+ * par le cloud-config.js téléchargé avant de publier le site pour l’équipe.
+ * Pour une configuration manuelle, activez la ligne ci-dessous avec la seule clé publique.
+ * Les paramètres d’administration et de messagerie se renseignent dans les secrets de la fonction.
  */
+// window.CSE_CLOUD_CONFIG = { url: 'https://votre-projet.supabase.co', key: 'sb_publishable_VOTRE_CLE' };
