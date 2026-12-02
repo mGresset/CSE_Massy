@@ -1,5 +1,12 @@
 # Historique CSE Studio
 
+## V14.0.0 — Relecture des commissions et suivi des envois
+
+- Confirmation par commission et par numéro, avec retour en relecture après modification des fiches concernées.
+- Discussions internes sur chaque fiche, réponses et résolution. Historique daté avec auteur et valeurs avant et après correction.
+- Consignation de la date réelle d’envoi et des confirmations présentes à la diffusion. Suivi indépendant pour chaque numéro dupliqué.
+- Migration Supabase V14, prise en charge du mode local et mise à jour des parcours du manuel intégré.
+
 ## V13.1.0 — Travail en commission et guide intégré
 
 - État du partage affiché sur chaque fiche et comparaison des versions champ par champ avec conservation de la copie locale.

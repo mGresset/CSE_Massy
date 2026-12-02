@@ -202,7 +202,7 @@
     p.cloud = p.cloud || {}; p.cloud.generation = epoch;
     var canPull = function () { return p === App.p() && (!automatic || !editing()); };
     var opts = { role: role, commissions: commissions, sending: function (id) { sendingItem = id; updateItemBadges(); }, canPull: canPull, embed: embed, intern: intern, activityId: root.crypto && root.crypto.subtle ? activityId : null,
-      exportDesignMedia: C.images.exportMap, importDesignMedia: C.images.importMap };
+      reviewManifest: C.workflow.manifest, exportDesignMedia: C.images.exportMap, importDesignMedia: C.images.importMap };
     var items = await C.cloudSync.syncItems(p, currentApi, opts);
     if (items.pulled || items.orphaned) redraw = true;
     var docs = await C.cloudSync.syncDocs(p, currentApi, opts);
@@ -230,7 +230,7 @@
     flight = synchronize(automatic === true).then(function (report) {
       if (report && (report.items.errors.length || report.docs.errors.length || report.items.conflicts.length || report.docs.conflicts.length)) {
         retryAt = Date.now() + POLL_MS;
-      } else { failure = ''; failures = retryAt = 0; }
+      } else { failure = ''; failures = retryAt = 0; root.dispatchEvent(new Event('cse-workflow-sync')); }
       return report;
     }).catch(function (e) {
       if (e.status === 401 || e.status === 403 || e.status === 400 && !role) {
@@ -346,7 +346,7 @@
         finally { save.disabled = false; }
       } }, 'Enregistrer la configuration');
       if (!root.CSE_CLOUD_CONFIG && (!config || role === 'admin')) box.appendChild(h('details', { open: !config }, h('summary', {}, 'Configuration (administrateur)'),
-        h('div', { style: { marginTop: '10px' } }, ui.field('URL du projet Supabase', url), ui.field('Clé publique (publishable / anon)', key, { help: 'Clé publique uniquement. Appliquer d’abord schema.sql, v9_migration.sql puis v13_migration.sql (voir README).' }), save,
+        h('div', { style: { marginTop: '10px' } }, ui.field('URL du projet Supabase', url), ui.field('Clé publique (publishable / anon)', key, { help: 'Clé publique uniquement. Appliquer d’abord schema.sql, v9_migration.sql, v13_migration.sql puis v14_migration.sql (voir README).' }), save,
           config ? h('button', { class: 'btn ghost', type: 'button', onclick: function () { localStorage.removeItem(CONFIG_KEY); signOut(true); loadConfig(); notice = 'Configuration supprimée.'; App.refresh(); } }, 'Retirer') : null)));
       if (!config) { renderRecovery(); return; }
       if (!session) {
@@ -461,6 +461,11 @@
     },
 
     itemBadge: function (it) { return h('span', { class: 'item-sync', dataset: {itemSync: it.id}, role: 'status' }, itemStatus(it)); },
+    workflowRpc: function (name,args,write) {
+      if (!role || resetRequired) return Promise.reject(Error('Connectez-vous et synchronisez cet appareil.'));
+      if (write) args = Object.assign({},args,{epoch:App.p().cloud && App.p().cloud.generation || 0});
+      return rpc('cse14_'+name,args);
+    },
     settingsPanel: settingsPanel,
     sync: syncNow,
     state: function () { return { configured: !!config, connected: !!role, role: role, commissions: commissions, busy: busy }; }

@@ -14,7 +14,7 @@ module.exports = async function checkV13({ send, evaluate, base, check, shot }) 
     throw Error('Écran attendu : ' + expr + ' · ' + JSON.stringify(state));
   }
   await send('Page.navigate', {url:new URL('guide.html#supabase',url).href});
-  await ready("document.querySelector('#supabase pre') && document.querySelector('#guide-search')");
+  await ready("document.readyState==='complete' && document.querySelector('#supabase pre') && document.querySelector('#guide-search')");
   check('Guide intégré · sommaire, SQL et exemples de configuration', await evaluate("return document.querySelectorAll('.guide-section').length>=12 && [...document.querySelectorAll('#supabase a')].filter(a=>a.href.endsWith('.sql')).length>=3 && document.querySelector('#supabase').textContent.includes('returning role')"));
   await evaluate("const q=document.querySelector('#guide-search'); q.value='reduction commune'; q.dispatchEvent(new Event('input'))");
   check('Guide intégré · recherche insensible aux accents', await evaluate("return !document.querySelector('#prix-visuels').hidden && document.querySelector('#demarrer').hidden"));
@@ -69,6 +69,7 @@ module.exports = async function checkV13({ send, evaluate, base, check, shot }) 
       return errors;`);
     check('V13 · onze écrans à ' + width + ' px', !problems.length, problems.join(', '));
   }
+  await require('./v14-workflow.cjs')({send,evaluate,ready,check,shot});
   await send('Page.navigate', {url: base + '#/exports'});
   await ready("window.CSE?.store?.isVolatile() && document.querySelector('#main h1')");
   check('V13 · démonstration isolée des sauvegardes locales', await evaluate(`await CSE.images.gc(CSE.app.p());
@@ -93,7 +94,18 @@ module.exports = async function checkV13({ send, evaluate, base, check, shot }) 
       let data=path.endsWith('/user') ? {id:'test-member',email:admin?'admin@example.test':'sports@example.test'} :
         path.endsWith('cse_members') ? [{role:admin?'admin':'editor',commissions:admin?null:['Sports']}] : null;
       if (path.endsWith('cse_workspace_generation')) data=api.epoch;
-      if (path.endsWith('cse_documents')) data=[];
+      if (path.endsWith('cse_documents')) data=api.doc?[api.doc]:[];
+      if (path.endsWith('cse14_issue')) data=api.suivi;
+      if (path.endsWith('cse14_confirm')) {
+        const input=JSON.parse(options.body);api.confirm=input;
+        const group=api.suivi.groups.find(g=>g.key===input.team);group.ready=true;group.author='sports@example.test';group.at=new Date().toISOString();
+      }
+      if (path.endsWith('cse14_item')) data={comments:api.messages||[],history:[]};
+      if (path.endsWith('cse14_comment')) {
+        const input=JSON.parse(options.body);
+        if (api.rejectComment) return Promise.resolve(new Response(JSON.stringify({message:'Connexion interrompue'}),{status:503}));
+        (api.messages ||= []).push({id:input.entry,parent:input.thread,body:input.message,author:'sports@example.test',at:new Date().toISOString()});
+      }
       if (path.endsWith('cse_activities')) {
         const method=options.method || 'GET';
         if (method==='GET') data=api.rows;
@@ -152,6 +164,7 @@ module.exports = async function checkV13({ send, evaluate, base, check, shot }) 
   check('Mode manuel sans envoi en arrière-plan', await evaluate("return testCloud.rows[0].payload.summary!=='Modification manuelle'"));
   await evaluate("document.querySelector('button[data-sync-action].primary').click()");
   await ready("testCloud.rows[0].payload.summary==='Modification manuelle' && !CSE.app.access().busy");
+  await require('./v14-shared.cjs')({evaluate,ready,check});
   await evaluate("CSE.app.go('#/tableau-de-bord')");
   await ready("document.querySelector('.friday-panel')");
   check('Accueil du vendredi limité aux commissions attribuées', await evaluate("return [...document.querySelectorAll('.friday-panel a')].some(a=>a.href.endsWith('fixture-0')) && ![...document.querySelectorAll('.friday-panel a')].some(a=>a.href.endsWith('fixture-1'))"));
@@ -177,8 +190,9 @@ module.exports = async function checkV13({ send, evaluate, base, check, shot }) 
   await evaluate(`document.querySelector('.reset-panel button').click();
     const d=document.querySelector('dialog'); d.querySelector('input').value='EFFACER'; d.querySelector('.dlg-foot .danger').click();`);
   await ready("CSE.app.p()?.items.length===0 && document.querySelector('h1')?.textContent==='Votre espace CSE'");
+  await evaluate('window.beforeResetReload=true');
   await send('Page.reload', {});
-  await ready("document.querySelector('h1')?.textContent==='Votre espace CSE'");
+  await ready("!window.beforeResetReload && window.CSE?.app?.access()?.role==='editor' && document.querySelector('h1')?.textContent==='Votre espace CSE'");
   check('V13 · remise à zéro persistante, images et instantanés effacés', await evaluate("return CSE.app.p().issues.length===0 && CSE.images.usage().count===0 && !CSE.store.canUndo() && !CSE.store.snapshots().length && CSE.app.access().role==='editor'"));
   await evaluate("sessionStorage.setItem('test-role','admin')");
   await send('Page.navigate', {url: url + '?verification=admin#/espace-partage'});

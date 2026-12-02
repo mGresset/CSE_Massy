@@ -1,6 +1,6 @@
-# CSE Studio V13
+# CSE Studio V14
 
-**Application de création et de diffusion des activités du CSE — version 13.1.0.**
+**Application de création et de diffusion des activités du CSE — version 14.0.0.**
 
 CSE Studio permet de centraliser les fiches des commissions, d'importer les activités du PowerPoint « Vie du CSE », de préparer les communications en fonction des dates d'inscription et de composer des MEL hebdomadaires modifiables. L'export est un fichier PowerPoint `.pptx`, importable dans Canva. L'identité graphique de Thales LAS Massy est fournie par défaut et personnalisable.
 
@@ -8,6 +8,12 @@ CSE Studio permet de centraliser les fiches des commissions, d'importer les acti
 - [Compositeur du MEL](https://mgresset.github.io/CSE_Massy/mel.html)
 - [Mode de démonstration fictif](https://mgresset.github.io/CSE_Massy/?demo=1)
 - [Guide d’utilisation intégré](guide.html) · [Guide V13 et activation des comptes](MISE_A_JOUR_V13.md) · [Guide du planning V12](MISE_A_JOUR_V12.md) · [Historique des versions](CHANGELOG.md)
+
+## Suivi du MEL en V14
+
+Depuis **Mes MEL → Suivi du numéro**, les commissions confirment leur relecture. Une correction rouvre le suivi de la commission concernée sur le brouillon. Après diffusion par sa messagerie, la coordination peut consigner la date réelle. Sur chaque fiche, **Commentaires et historique** regroupe les discussions et les changements avec les anciennes et nouvelles valeurs.
+
+Pour mettre à jour un espace V13 ou V13.1, exécuter la [migration V14](supabase/v14_migration.sql), déployer les fichiers du site puis synchroniser depuis un compte de coordination. Les installations neuves suivent l’ordre des quatre scripts dans le [manuel Supabase](guide.html#supabase). Les parcours avec exemples figurent dans les chapitres [Discussion et historique](guide.html#discuter) et [Suivi du numéro](guide.html#suivi).
 
 ## Le circuit de travail des bénévoles
 
@@ -86,12 +92,12 @@ Les exports PPTX contiennent des textes, formes, liens et images intégrés. Can
 
 L’application fonctionne en ouvrant `index.html` depuis le site statique. Le stockage local et le format des sauvegardes des versions précédentes sont conservés. Une activité ou une inscription peut être saisie sous forme de plage en français, par exemple « 2 octobre - 3 décembre ».
 
-Pour travailler à plusieurs, ouvrez **Espace partagé**. Un administrateur peut accorder des droits de rédaction sur une ou plusieurs commissions, donner la lecture seule, désigner un relecteur ou confier la coordination des MEL. La vérification des permissions est appliquée dans PostgreSQL. Le guide décrit l’installation, la migration des anciens comptes, la synchronisation et les deux périmètres d’effacement. [Guide d’installation et d’utilisation V13](MISE_A_JOUR_V13.md)
+Pour travailler à plusieurs, ouvrez **Espace partagé**. Un administrateur peut accorder des droits de rédaction sur une ou plusieurs commissions, donner la lecture seule, désigner un relecteur ou confier la coordination des MEL. La vérification des permissions est appliquée dans PostgreSQL. Le guide décrit l’installation, la migration des anciens comptes, la synchronisation et les deux périmètres d’effacement. [Guide d’installation et d’utilisation V14](guide.html#supabase)
 
 ## Vérifications
 
 - `node tests/run.js` exécute les suites de dates, import, composition, droits, synchronisation, compatibilité, mise en page et export PowerPoint.
-- `node tests/e2e/ui-check.js` lance les parcours dans Edge ou Chrome avec un profil temporaire. Ils couvrent notamment les formulaires sur mobile, la consultation intercommissions et la remise à zéro avec rechargement du navigateur.
+- `node tests/e2e/ui-check.js` lance les parcours dans Edge ou Chrome avec un profil temporaire. Ils couvrent notamment les formulaires sur mobile, la consultation intercommissions, la discussion, le suivi du numéro et la remise à zéro avec rechargement du navigateur.
 - `node tests/integration/v13-access.cjs` exécute les migrations sur une base PostgreSQL éphémère avec PGlite. Installez le module de test `@electric-sql/pglite` ou passez son chemin au script. L’application déployée utilise ses bibliothèques embarquées.
 
 [Historique des versions](CHANGELOG.md)

@@ -30,7 +30,7 @@ async function main() {
       grant usage on schema auth to authenticated;
     `);
     const migrate = file => db.exec(fs.readFileSync(path.resolve(__dirname, '../../supabase', file), 'utf8'));
-    for (const file of ['schema.sql', 'v9_migration.sql', 'v13_migration.sql', 'v13_migration.sql']) await migrate(file);
+    for (const file of ['schema.sql', 'v9_migration.sql', 'v13_migration.sql', 'v13_migration.sql','v14_migration.sql','v14_migration.sql']) await migrate(file);
     await db.query("insert into auth.users values ($1,'admin@example.test',now()),($2,'sports@example.test',now())", [admin, editor]);
     await db.query("insert into cse_members(user_id,role) values($1,'admin')", [admin]);
     await login(admin);
@@ -61,6 +61,8 @@ async function main() {
     assert.equal(await scalar('select count(*)::int from cse_activities'), 3);
     await assert.rejects(add('Sports'), /row-level security/);
     await login(admin);
+    await require('./v14-workflow.cjs')({db,login,scalar,admin,editor,viewer});
+    await login(admin);
     await grant('sports@example.test',null,null);
     await login(editor);
     assert.equal(await scalar('select count(*)::int from cse_activities'), 0);
@@ -68,6 +70,9 @@ async function main() {
     assert.equal(await scalar('select cse_reset_workspace()'), 1);
     for (const table of ['cse_activities','cse_documents','cse_changes']) assert.equal(await scalar('select count(*)::int from ' + table), 0);
     assert.equal(await scalar('select count(*)::int from cse_list_accounts()'), 2);
+    await db.exec('reset role');
+    for (const table of ['cse14_ready','cse14_delivery','cse14_history','cse14_comments']) assert.equal(await scalar('select count(*)::int from private.'+table),0);
+    await login(admin);
     await assert.rejects(add('Sports'), /remise à zéro/);
     await db.query("select set_config('request.headers',$1,false)", [JSON.stringify({'x-client-info':'cse-studio/13 generation/1'})]);
     await add('Sports');

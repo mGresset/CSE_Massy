@@ -4,7 +4,7 @@
   var C = root.CSE, ui = C.ui, h = ui.h;
   var App = C.app = C.app || {};
   App.views = App.views || {};
-  App.VERSION = 'V13.1';
+  App.VERSION = 'V14';
   App.updateBrand = function(){var el=document.querySelector('.brand-text small');if(el && App.p().settings)el.textContent=App.p().settings.orgName+' · '+App.p().settings.melTitle;};
   var mainEl = function () { return document.getElementById('main'); };
 
@@ -239,7 +239,7 @@
   function doRedo() { if (C.store.redo()) ui.toast('Modification rétablie.'); else ui.toast('Rien à rétablir.'); }
 
   /* ---------- Navigation ---------- */
-  var ROUTES = { 'espace-partage': 'shared', 'tableau-de-bord': 'dashboard', bibliotheque: 'library', 'planning-activites': 'activityPlanning', 'import-vie-cse': 'vieImport', fiche: 'editor', mels: 'issues', mel: 'composer', modeles: 'templates', parametres: 'settings', exports: 'exports' };
+  var ROUTES = { 'espace-partage': 'shared', 'tableau-de-bord': 'dashboard', bibliotheque: 'library', 'planning-activites': 'activityPlanning', 'import-vie-cse': 'vieImport', fiche: 'editor', suivi: 'issueWorkflow', mels: 'issues', mel: 'composer', modeles: 'templates', parametres: 'settings', exports: 'exports' };
   var currentView = null;
   function maintainProject() {
     var p = App.p();
@@ -255,6 +255,7 @@
     return changed;
   }
   function route() {
+    if (!App.access().configured) App.captureWorkflow(App.p());
     maintainProject();
     App.updateBrand();
     var raw = location.hash.replace(/^#\/?/, '').split('?')[0];
@@ -276,7 +277,7 @@
     var guide = document.querySelector('[data-nav="guide"]');
     if (guide) guide.href = 'guide.html' + (C.store.isVolatile() ? '?demo=1' : '');
     if (more) more.hidden = !more.querySelector('a:not([hidden])');
-    document.querySelectorAll('[data-nav]').forEach(function (a) { if (a.dataset.nav === name || (name === 'mel' && a.dataset.nav === 'mels')) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    document.querySelectorAll('[data-nav]').forEach(function (a) { if (a.dataset.nav === name || ((name === 'mel' || name === 'suivi') && a.dataset.nav === 'mels')) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     if (currentView && currentView.leave) currentView.leave();
     var view = App.views[ROUTES[name]];
     if (limited && name === 'tableau-de-bord') view = App.views.memberHome;
@@ -333,6 +334,7 @@
       window.addEventListener('hashchange', route);
       // Attendre la vérification des droits avant d'ouvrir une vue modifiable.
       return Promise.resolve(demoMode ? null : App.cloud.init()).then(function () {
+        App.startWorkflow();
         route();
         function checkDay() { if (maintainProject()) App.refresh(); }
         setInterval(checkDay, 60000);

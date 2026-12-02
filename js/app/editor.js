@@ -158,6 +158,7 @@
         ' — ', uses.length ? 'utilisée dans ' + uses.length + ' MEL ; les MEL publiés (figés) ne changent pas.' : 'pas encore utilisée dans un MEL.',
         returnPage ? h('span', {}, ' Pour une correction propre à une semaine, utilisez « Cette semaine uniquement » dans « Composer le MEL ».') : null));
       App.sourceConflicts(el, it);
+      App.itemWorkflow(el,it);
       if (it.archived) el.appendChild(h('div', { class: 'alert warn' }, it.autoArchived ? 'Inscriptions terminées. Prolongez la date de clôture pour réactiver cette activité.' : 'Cette fiche est archivée.'));
       if (it.legacy) el.appendChild(h('div', { class: 'alert info small' }, 'Fiche reprise d’une version précédente (' + it.legacy.source + '). Les valeurs d’origine sont conservées dans la sauvegarde JSON.'));
 

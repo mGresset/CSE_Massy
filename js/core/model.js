@@ -394,6 +394,7 @@
     var o = isObj(raw) ? raw : {};
     var b = blankIssue(CSE.dates.isValid(o.refDate) ? o.refDate : '');
     var is = Object.assign({}, b, o);
+    delete is.reviewItems;
     is.id = str(o.id).trim() || b.id;
     is.refDate = CSE.dates.isValid(o.refDate) ? o.refDate : b.refDate;
     is.week = clampInt(o.week, 1, 53, b.week);
@@ -436,6 +437,7 @@
     if (o.legacy) p.legacy = o.legacy;
     if (isObj(o.migration)) p.migration = o.migration;
     if (isObj(o.cloud)) p.cloud = o.cloud;
+    if (isObj(o.workflow) && isObj(o.workflow.items) && isObj(o.workflow.issues)) p.workflow = o.workflow;
     p.trash = (Array.isArray(o.trash) ? o.trash : []).filter(function (t) { return isObj(t) && isObj(t.item); }).map(function (t) { return { at: str(t.at), item: normalizeItem(t.item) }; });
     // Catégories référencées mais absentes : recréées pour ne rien perdre.
     p.items.forEach(function (it) {

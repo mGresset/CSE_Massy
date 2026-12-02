@@ -102,6 +102,12 @@
     Object.keys(fieldNames).forEach(function (key) { hashes[key] = fieldHash(fieldValue(it, key)); });
     return hashes;
   }
+  function matchesConfirmed(it) {
+    if (!it.cloud) return false;
+    if (!it.cloud.fields) return it.cloud.hash===itemHash(it);
+    var current=fieldHashes(it);
+    return Object.keys(current).every(function (key) { return current[key]===it.cloud.fields[key]; });
+  }
   function confirmed(row, hash, fields) {
     return { id: row.id, version: row.version, hash: hash, fields: fields, confirmedAt: row.updated_at || new Date().toISOString() };
   }
@@ -340,6 +346,22 @@
       var is = project.issues.find(function (issue) { return 'issue:' + issue.id === id; });
       if (is && !(is.cloudConflict && is.cloudConflict.localOnly)) return { kind: 'issue', payload: withDesignMedia(is, {issues:[is]}) };
     }
+    function withReview(doc, original) {
+      if (!opts.reviewManifest || doc.kind !== 'issue') return doc.payload;
+      return Object.assign({},original || doc.payload,{reviewItems:opts.reviewManifest(project,doc.payload)});
+    }
+    function reviewChanged(row,loc) {
+      return !!(opts.reviewManifest && loc && row.kind === 'issue' && canWriteIssue(role,opts.commissions) &&
+        CSE.workflow.canonical(row.payload.reviewItems) !== CSE.workflow.canonical(opts.reviewManifest(project,loc.payload)));
+    }
+    function pushDoc(row,payload,hash) {
+      return api(DOC+'?id=eq.'+encodeURIComponent(row.id)+'&version=eq.'+row.version+'&select=id,version', {
+        method:'PATCH', headers:{Prefer:'return=representation'}, body:JSON.stringify({payload:payload})
+      }).then(function (res) {
+        if (!res || !res.length) report.conflicts.push(row.id+' (modification locale conservée ; relancer la synchronisation)');
+        else { meta[row.id]={version:res[0].version,hash:hash}; report.pushed++; }
+      },function (err) { report.errors.push(row.id+' : '+err.message); });
+    }
     function localDocs() {
       var docs = { settings: localDoc('settings') };
       project.issues.forEach(function (is) {
@@ -367,7 +389,8 @@
               if (opts.canPull && !opts.canPull()) { report.deferred = true; return; }
               var current = localDoc(row.id);
               var currentHash = current && fnv(JSON.stringify(current.payload));
-              if (current && (!m || currentHash !== m.hash) && fnv(JSON.stringify(row.payload)) !== currentHash) {
+              var source = Object.assign({},row.payload); delete source.reviewItems;
+              if (current && (!m || currentHash !== m.hash) && fnv(JSON.stringify(source)) !== currentHash) {
                 preserveDocumentConflict(project, row, current, report);
                 report.conflicts.push(row.id === 'settings' ? 'Paramètres' : 'MEL ' + current.payload.week);
               }
@@ -376,11 +399,13 @@
               var updated = localDoc(row.id);
               meta[row.id] = { version: row.version, hash: fnv(JSON.stringify(updated ? updated.payload : row.payload)) };
               report.pulled++;
+              if (reviewChanged(row,updated)) {
+                return pushDoc(row,withReview(updated,row.payload),meta[row.id].hash);
+              }
             });
           }
-          if (localChanged && mayWrite(row.kind, role, opts.commissions)) {
-            return api(DOC + '?id=eq.' + encodeURIComponent(row.id) + '&version=eq.' + row.version + '&select=id,version', { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ payload: loc.payload }) })
-              .then(function (res) { if (!res || !res.length) { report.conflicts.push(row.id + ' (modification locale conservée ; relancer la synchronisation)'); } else { meta[row.id] = { version: res[0].version, hash: locHash }; report.pushed++; } }, function (e) { report.errors.push(row.id + ' : ' + e.message); });
+          if ((localChanged || reviewChanged(row,loc)) && mayWrite(row.kind, role, opts.commissions)) {
+            return pushDoc(row,withReview(loc,localChanged ? null : row.payload),locHash);
           }
         });
       });
@@ -393,7 +418,7 @@
           if (remoteIds[id] || !mayWrite(d.kind, role, opts.commissions)) return;
           c2 = c2.then(function () {
             var sentHash = fnv(JSON.stringify(d.payload));
-            return api(DOC + '?select=id,version', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ id: id, kind: d.kind, payload: d.payload }) })
+            return api(DOC + '?select=id,version', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ id: id, kind: d.kind, payload: withReview(d) }) })
               .then(function (res) { if (res && res[0]) { meta[id] = { version: res[0].version, hash: sentHash }; report.pushed++; } }, function (e) { report.errors.push(id + ' : ' + e.message); });
           });
         });
@@ -412,5 +437,12 @@
       if (i >= 0) project.issues[i] = is; else project.issues.push(is);
     }
   }
-  return { compareItems: compareItems, mergeItem: mergeItem, isRecovery: isRecovery, remoteChanged: remoteChanged, canWriteItem: canWriteItem, canWriteIssue: canWriteIssue, itemHash: itemHash, syncItems: syncItems, syncDocs: syncDocs, canEdit: canEdit, canApprove: canApprove, statusFor: statusFor, payloadOf: payloadOf };
+  function issueInSync(p,issue) {
+    var meta=p.cloud && p.cloud.docs && p.cloud.docs['issue:'+issue.id];
+    if (!meta) return false;
+    var media=CSE.images.exportMap(CSE.images.refsOf({issues:[issue]}));
+    var payload=Object.keys(media).length ? Object.assign({},issue,{designMedia:media}) : issue;
+    return fnv(JSON.stringify(payload))===meta.hash;
+  }
+  return { matchesConfirmed:matchesConfirmed, issueInSync:issueInSync, fieldNames: fieldNames, compareItems: compareItems, mergeItem: mergeItem, isRecovery: isRecovery, remoteChanged: remoteChanged, canWriteItem: canWriteItem, canWriteIssue: canWriteIssue, itemHash: itemHash, syncItems: syncItems, syncDocs: syncDocs, canEdit: canEdit, canApprove: canApprove, statusFor: statusFor, payloadOf: payloadOf };
 });

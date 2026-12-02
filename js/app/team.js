@@ -147,6 +147,7 @@
     if (!draft && matches.some(C.compose.isFrozen)) { panel.appendChild(h('p', {}, 'Le MEL de ce vendredi a été publié. ', h('a', {href:'#/mels'}, 'Consulter les MEL'))); return panel; }
     var tasks = fridayTasks(p,ref,draft,function (it) { return App.canCompose() || a.role === 'reviewer' || App.canEditItem(it); });
     panel.appendChild(h('p', {class:'small muted'}, (draft ? 'MEL en préparation' : 'Préparation du prochain MEL') + ' · ' + (App.canCompose() || a.role === 'reviewer' ? 'Toutes les commissions' : (a.commissions || []).join(', '))));
+    if (draft) panel.appendChild(App.workflowLink(draft));
     if (draft && App.canCompose()) {
       var problems = C.compose.audit(p,draft).filter(function (a) { return a.level === 'block' && !a.itemId; });
       if (problems.length) panel.appendChild(h('ul', {}, problems.map(function (problem) {

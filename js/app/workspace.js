@@ -37,6 +37,7 @@
     el.appendChild(h('div', { class: 'page-head' }, h('div', {}, h('a', { href: '#/bibliotheque' }, '← Bibliothèque'),
       h('h1', {}, it.title || 'Fiche'), App.cloud.itemBadge(it), h('p', { class: 'lead' }, [it.commission, 'Lecture seule'].filter(Boolean).join(' · ')))));
     App.sourceConflicts(el, it);
+    App.itemWorkflow(el,it);
     if (review) {
       var select = ui.selectEl([{ id: 'draft', label: 'Brouillon' }, { id: 'review', label: 'À relire' }, { id: 'approved', label: 'Validée pour diffusion' }], it.editorialStatus);
       select.addEventListener('change', function () { it.editorialStatus = select.value; App.save('items'); });
@@ -56,6 +57,7 @@
         h('h1', {}, issue ? 'MEL · semaine ' + issue.week + ' · ' + issue.year : 'Mes MEL'),
         h('p', { class: 'lead' }, issue ? 'Diffusion le ' + C.dates.fmtDay(issue.refDate) + ' · lecture seule' : 'Choisissez un numéro pour lire ses diapositives.'))));
       if (issue) {
+        el.appendChild(App.workflowLink(issue));
         // Recalculer l'aperçu avec la bibliothèque reçue, sans modifier le document partagé.
         if (!C.compose.isFrozen(issue) && issue.status !== 'archived') {
           issue = C.model.normalizeIssue(JSON.parse(JSON.stringify(issue)));
@@ -86,7 +88,7 @@
       var title = shared ? 'Effacer les données pour tous les membres' : 'Repartir de zéro sur cet appareil';
       var confirmation = h('input', { type: 'text', autocomplete: 'off' });
       var error = h('p', { class: 'field-msg warn', role: 'alert' });
-      var message = shared ? 'Les fiches, MEL, réglages et journaux partagés seront effacés pour toute l’équipe. Les comptes et leurs droits seront conservés. Cet appareil sera vidé. Les autres postes devront effacer leur copie avant leur prochaine synchronisation.' :
+      var message = shared ? 'Les fiches, MEL, réglages, discussions, historiques, confirmations et envois consignés seront effacés pour toute l’équipe. Les comptes et leurs droits seront conservés. Cet appareil sera vidé. Les autres postes devront effacer leur copie avant leur prochaine synchronisation.' :
         'Les fiches, MEL, réglages, photos, archives, anciennes données et sauvegardes internes de ce navigateur seront effacés. Les fichiers téléchargés et l’espace partagé sont conservés.';
       ui.dialog({ title: title, body: h('div', {}, h('p', {}, message),
         (!a.configured || a.connected) && h('button', { class: 'btn', type: 'button', onclick: function () { App.downloadBackup(); } }, 'Télécharger une sauvegarde de cet appareil'),

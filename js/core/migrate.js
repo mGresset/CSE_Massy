@@ -289,18 +289,46 @@
     (incoming.categories || []).forEach(function (c) { cats.idFor(c.name); });
     var catIdMap = {};
     (incoming.categories || []).forEach(function (c) { catIdMap[c.id] = cats.idFor(c.name); });
-    var idMap = {};
+    var idMap = Object.create(null);
+    function mapped(id) { return idMap[id] || id; }
+    function mapPage(pg) {
+      pg.itemId=mapped(pg.itemId);
+      var opts=pg.opts || {};
+      ['ids','newsIds','lastIds'].forEach(function (key) { if (Array.isArray(opts[key])) opts[key]=opts[key].map(mapped); });
+      (opts.rows || []).forEach(function (row) { if (row.itemId) row.itemId=mapped(row.itemId); });
+    }
+    function importRecord(type,oldId,newId) {
+      var entries=incoming.workflow && incoming.workflow[type], entry=entries && entries['id:'+oldId];
+      if (!entry) return;
+      if (!out.workflow) out.workflow={items:{},issues:{}};
+      var record=JSON.parse(JSON.stringify(entry));
+      if (type==='issues' && record.sent) {
+        record.sent.issue=newId;
+        (record.sent.groups || []).forEach(function (group) { if (group.ids) group.ids=group.ids.map(mapped); });
+      }
+      out.workflow[type]['id:'+newId]=record;
+    }
     (incoming.items || []).forEach(function (it) {
       var copy = M().normalizeItem(JSON.parse(JSON.stringify(it)));
       if (out.items.some(function (x) { return x.id === copy.id; })) { var old = copy.id; copy.id = M().uid('fiche'); idMap[old] = copy.id; }
       if (catIdMap[copy.categoryId]) copy.categoryId = catIdMap[copy.categoryId];
       out.items.push(copy);
+      importRecord('items',it.id,copy.id);
     });
     (incoming.issues || []).forEach(function (is) {
       var c = M().normalizeIssue(JSON.parse(JSON.stringify(is)));
       if (out.issues.some(function (x) { return x.id === c.id; })) c.id = M().uid('mel');
-      c.pages.forEach(function (pg) { if (idMap[pg.itemId]) pg.itemId = idMap[pg.itemId]; if (pg.opts && Array.isArray(pg.opts.ids)) pg.opts.ids = pg.opts.ids.map(function (x) { return idMap[x] || x; }); });
+      function remapSelection(part) {
+        (part.pages || []).forEach(mapPage);
+        if (part.newSeen) part.newSeen=Object.fromEntries(Object.entries(part.newSeen).map(function (entry) { return [mapped(entry[0]),entry[1]]; }));
+        (part.items || []).forEach(function (item) { item.id=mapped(item.id); });
+      }
+      remapSelection(c);
+      (c.scheduleParked || []).forEach(mapPage);
+      c.suppressed=c.suppressed.map(function (key) { return key.startsWith('item:') ? 'item:'+mapped(key.slice(5)) : key; });
+      (c.previousSnapshots || []).concat(c.snapshot || []).forEach(remapSelection);
       out.issues.push(c);
+      importRecord('issues',is.id,c.id);
     });
     out.categories = M().normalizeCategories(cats.list());
     return out;

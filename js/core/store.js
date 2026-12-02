@@ -114,6 +114,7 @@
   function setVolatile(v) { volatile = !!v; }
   function saveNow() {
     clearTimeout(timer);
+    if (project && CSE.app && CSE.app.captureWorkflow) CSE.app.captureWorkflow(project);
     if (volatile) { status('demo'); return true; }
     var st = ls();
     if (!st || !project || (st.getItem(RESET_KEY) || '') !== resetToken) return false;
@@ -152,7 +153,7 @@
     var images = CSE.images.exportMap(refs);
     // Signale explicitement des photos manquantes au lieu d’annoncer une sauvegarde complète à tort.
     var missing = refs.filter(function (ref) { return !Object.prototype.hasOwnProperty.call(images, ref); });
-    return Object.assign({ schema: CSE.model.SCHEMA, app: 'CSE Studio V13', exportedAt: new Date().toISOString() }, JSON.parse(serialize(project)),
+    return Object.assign({ schema: CSE.model.SCHEMA, app: 'CSE Studio V14', exportedAt: new Date().toISOString() }, JSON.parse(serialize(project)),
       { images: images, backupWarnings: missing.length ? ['Images absentes du stockage local : ' + missing.length + ' référence(s).'] : [] });
   }
   /** Importe une sauvegarde : mode 'merge' (ajout) ou 'replace' (instantané préalable). */
@@ -194,6 +195,7 @@
       (project.trash || []).forEach(function (e) { if (e.item.cloud && e.item.cloud.id) hidden.add(e.item.cloud.id); });
       project.cloud.hiddenItems = Array.from(hidden);
     }
+    if (project.workflow) (project.trash || []).forEach(function (entry) { delete project.workflow.items['id:'+entry.item.id]; });
     project.trash = []; changed('items');
   }
   function legacyPresent() {

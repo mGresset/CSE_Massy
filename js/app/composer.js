@@ -44,7 +44,7 @@
           h('h1', {}, (issue.title || p.settings.melTitle || 'MEL du CSE') + ' · semaine ' + issue.week + ' · ' + issue.year),
           h('p', { class: 'lead' }, 'Semaine du ' + D.fmtRange(D.isoWeekMonday(issue.week, issue.year), D.addDays(D.isoWeekMonday(issue.week, issue.year), 4)).replace(/^Du /, '') + ' · diffusion le ' + D.fmtLong(issue.refDate) + ' · ', h('span', { class: 'chip st-' + issue.status }, st.label))),
         h('div', { class: 'btn-group' },
-          App.undoButtons(),
+          App.undoButtons(), App.workflowLink(issue),
           h('div', { style: { minWidth: '190px' } }, issueSel),
           h('div', { style: { minWidth: '150px' } }, statusSel),
           h('button', { class: 'btn', type: 'button', title: 'Créer le MEL de la semaine suivante à partir de celui-ci (celui-ci reste intact)', onclick: function () { App.duplicateIssueDialog(issue); } }, '⧉ Semaine suivante'),

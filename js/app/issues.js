@@ -54,7 +54,7 @@
                 alerts.length ? h('span', { class: 'chip ' + (blocks ? 'closed' : 'last') }, (blocks ? blocks + ' bloquante(s) · ' : '') + alerts.length + ' alerte(s)') : h('span', { class: 'chip new' }, 'aucune alerte'),
                 frozen ? h('span', { class: 'chip' }, 'figé le ' + new Date(is.snapshot.frozenAt).toLocaleDateString('fr-FR')) : null)),
             h('div', { class: 'btn-group mel-actions' },
-              h('a', { class: 'btn small primary', href: '#/mel/' + is.id }, 'Ouvrir'),
+              h('a', { class: 'btn small primary', href: '#/mel/' + is.id }, 'Ouvrir'), App.workflowLink(is),
               h('button', { class: 'btn small', type: 'button', onclick: function () { App.duplicateIssueDialog(is); } }, 'Dupliquer vers la semaine suivante'),
               h('button', { class: 'btn small', type: 'button', onclick: function () { rename(is); } }, 'Renommer'),
               h('button', { class: 'btn small', type: 'button', onclick: function () { App.fullscreen(App.issueEntries(is).map(function (e) { return e.slide; })); } }, 'Prévisualiser'),
