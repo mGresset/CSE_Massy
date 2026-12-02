@@ -74,6 +74,10 @@
         ui.confirm('Supprimer le MEL', '« ' + melTitle(is) + ' » sera supprimé de cet appareil (les fiches de la bibliothèque ne sont pas touchées). Un instantané de sécurité est créé ; ↶ annule aussi la suppression.', 'Supprimer', true).then(function (ok) {
           if (!ok) return;
           C.store.snapshot('Avant suppression du MEL semaine ' + is.week);
+          if (p.cloud) {
+            var docs = p.cloud.docs = p.cloud.docs || {};
+            docs['issue:' + is.id] = Object.assign({}, docs['issue:' + is.id], { localRemoved: true });
+          }
           p.issues.splice(p.issues.indexOf(is), 1);
           if (p.activeIssueId === is.id) p.activeIssueId = (p.issues[p.issues.length - 1] || {}).id || '';
           App.save('issues'); draw(); ui.toast('MEL supprimé (instantané de sécurité disponible dans Sauvegardes & exports).');

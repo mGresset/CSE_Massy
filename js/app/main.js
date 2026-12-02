@@ -4,7 +4,7 @@
   var C = root.CSE, ui = C.ui, h = ui.h;
   var App = C.app = C.app || {};
   App.views = App.views || {};
-  App.VERSION = 'V13';
+  App.VERSION = 'V13.1';
   App.updateBrand = function(){var el=document.querySelector('.brand-text small');if(el && App.p().settings)el.textContent=App.p().settings.orgName+' · '+App.p().settings.melTitle;};
   var mainEl = function () { return document.getElementById('main'); };
 
@@ -263,7 +263,7 @@
     if (!ROUTES[name]) name = 'tableau-de-bord';
     var a = App.access(), limited = !App.canCompose();
     function allowed(nav) {
-      if (a.configured && !a.role) return nav === 'espace-partage';
+      if (a.configured && !a.role) return nav === 'espace-partage' || nav === 'guide';
       if (nav === 'parametres' || nav === 'exports') return App.isAdmin();
       if (nav === 'import-vie-cse') return App.canCreate();
       if (nav === 'modeles') return !limited;
@@ -273,6 +273,8 @@
     var more = document.querySelector('.nav-more');
     if (more) more.open = false;
     document.querySelectorAll('[data-nav]').forEach(function (link) { link.hidden = !allowed(link.dataset.nav); });
+    var guide = document.querySelector('[data-nav="guide"]');
+    if (guide) guide.href = 'guide.html' + (C.store.isVolatile() ? '?demo=1' : '');
     if (more) more.hidden = !more.querySelector('a:not([hidden])');
     document.querySelectorAll('[data-nav]').forEach(function (a) { if (a.dataset.nav === name || (name === 'mel' && a.dataset.nav === 'mels')) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     if (currentView && currentView.leave) currentView.leave();

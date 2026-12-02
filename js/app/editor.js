@@ -141,12 +141,13 @@
         if (!it) { el.appendChild(h('div', { class: 'alert error' }, 'Fiche introuvable (supprimée ?). ', h('a', { href: '#/bibliotheque' }, 'Retour à la bibliothèque'))); return; }
         if (state.itemId !== it.id) state.step = 'essentiel';
       }
+      if (C.model.isRecoveryItem(it)) { App.recoveryView(el, it); return; }
       if (!App.canEditItem(it)) { App.readItem(el, it); return; }
       state.itemId = it.id;
       var uses = p.issues.filter(function (is) { return is.pages.some(function (pg) { return pg.itemId === it.id; }); });
       var titleEl = h('h1', {}, it.title || 'Nouvelle fiche');
       el.appendChild(h('div', { class: 'page-head' },
-        h('div', {}, h('p', { class: 'muted small', style: { margin: 0 } }, h('a', { href: '#/bibliotheque' }, '← Bibliothèque'), ' · ', ui.typeLabel(it.type)), titleEl),
+        h('div', {}, h('p', { class: 'muted small', style: { margin: 0 } }, h('a', { href: '#/bibliotheque' }, '← Bibliothèque'), ' · ', ui.typeLabel(it.type)), titleEl, App.cloud.itemBadge(it)),
         h('div', { class: 'btn-group' },
           App.undoButtons ? App.undoButtons() : null,
           returnIssue ? h('button', { class: 'btn', type: 'button', onclick: returnToMel }, '← Retour à cette diapositive') : null,
@@ -156,6 +157,7 @@
       el.appendChild(h('div', { class: 'scope-banner scope-item' }, h('b', {}, 'Modification de la fiche (toutes les semaines)'),
         ' — ', uses.length ? 'utilisée dans ' + uses.length + ' MEL ; les MEL publiés (figés) ne changent pas.' : 'pas encore utilisée dans un MEL.',
         returnPage ? h('span', {}, ' Pour une correction propre à une semaine, utilisez « Cette semaine uniquement » dans « Composer le MEL ».') : null));
+      App.sourceConflicts(el, it);
       if (it.archived) el.appendChild(h('div', { class: 'alert warn' }, it.autoArchived ? 'Inscriptions terminées. Prolongez la date de clôture pour réactiver cette activité.' : 'Cette fiche est archivée.'));
       if (it.legacy) el.appendChild(h('div', { class: 'alert info small' }, 'Fiche reprise d’une version précédente (' + it.legacy.source + '). Les valeurs d’origine sont conservées dans la sauvegarde JSON.'));
 

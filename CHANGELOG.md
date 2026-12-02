@@ -1,5 +1,16 @@
 # Historique CSE Studio
 
+## V13.1.0 — Travail en commission et guide intégré
+
+- État du partage affiché sur chaque fiche et comparaison des versions champ par champ avec conservation de la copie locale.
+- Accueil adapté aux commissions et à la coordination, avec les actions à réaliser pour le vendredi d’envoi.
+- Guide d’utilisation consultable depuis Outils et avant connexion, avec exemples, recherche et installation de Supabase.
+
+## V13.0.1 — Synchronisation automatique
+
+- Envoi après la saisie et vérification des changements des autres commissions toutes les minutes sur l’onglet visible. Reprise au retour du réseau.
+- État de synchronisation et choix du mode automatique ou manuel dans l’espace partagé.
+
 ## V13.0.0 — Travail par commission et MEL du vendredi
 
 - Comptes par e-mail, droits de rédaction par commission et consultation des autres diapositives. Administration des accès dans l’espace partagé.

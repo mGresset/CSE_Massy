@@ -7,8 +7,20 @@ module.exports = async function checkV13({ send, evaluate, base, check, shot }) 
       if (await evaluate('return !!(' + expr + ')')) return;
       await wait(120);
     }
-    throw Error('Écran attendu : ' + expr);
+    const state = await evaluate(`return {visible:document.visibilityState,online:navigator.onLine,
+      requests:window.testCloud?.requests.map(r=>r.pathname).slice(-12),rows:window.testCloud?.rows.length,
+      status:document.querySelector('[data-sync-status]')?.textContent,
+      alerts:[...document.querySelectorAll('[role=alert],.toast')].map(e=>e.textContent).slice(-3)}`);
+    throw Error('Écran attendu : ' + expr + ' · ' + JSON.stringify(state));
   }
+  await send('Page.navigate', {url:new URL('guide.html#supabase',url).href});
+  await ready("document.querySelector('#supabase pre') && document.querySelector('#guide-search')");
+  check('Guide intégré · sommaire, SQL et exemples de configuration', await evaluate("return document.querySelectorAll('.guide-section').length>=12 && [...document.querySelectorAll('#supabase a')].filter(a=>a.href.endsWith('.sql')).length>=3 && document.querySelector('#supabase').textContent.includes('returning role')"));
+  await evaluate("const q=document.querySelector('#guide-search'); q.value='reduction commune'; q.dispatchEvent(new Event('input'))");
+  check('Guide intégré · recherche insensible aux accents', await evaluate("return !document.querySelector('#prix-visuels').hidden && document.querySelector('#demarrer').hidden"));
+  await send('Emulation.setDeviceMetricsOverride', {width:320,height:820,deviceScaleFactor:1,mobile:false});
+  check('Guide intégré · lecture mobile sans défilement horizontal', await evaluate("return document.documentElement.scrollWidth<=321"));
+  await send('Emulation.setDeviceMetricsOverride', {width:1600,height:1000,deviceScaleFactor:1,mobile:false});
   await send('Page.navigate', { url: url + '#/parametres' });
   await ready("document.querySelector('#set-regles')");
   const fields = await evaluate(`const controls = [...document.querySelectorAll('#set-regles .cols input')];
@@ -66,14 +78,35 @@ module.exports = async function checkV13({ send, evaluate, base, check, shot }) 
   check('V13 · photos et instantanés intacts après la démonstration', await evaluate("return CSE.images.has(CSE.app.item('fixture-0').photos[0]) && CSE.store.snapshots().length>0"));
 
   // Service Auth/PostgREST simulé. La suite SQL vérifie séparément les politiques réelles.
-  await send('Page.addScriptToEvaluateOnNewDocument', { source: `const originalFetch=window.fetch;
+  await send('Page.bringToFront');
+  await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `const originalFetch=window.fetch, originalTimer=window.setTimeout;
+    window.setTimeout=(fn,ms,...args)=>originalTimer(fn,ms===60000?1200:ms,...args);
+    window.testCloud={rows:[],requests:[],epoch:0};
     window.fetch=(url,options={})=>{
       if (!String(url).startsWith('https://cse.test/')) return originalFetch(url,options);
-      const path=new URL(url).pathname;
+      const request=new URL(url), path=request.pathname;
+      const api=window.testCloud; api.requests.push(request);
+      if (api.down) return Promise.reject(new TypeError('Réseau indisponible'));
       const admin=sessionStorage.getItem('test-role')==='admin';
       const accounts=JSON.parse(sessionStorage.getItem('test-accounts')||'[]');
       let data=path.endsWith('/user') ? {id:'test-member',email:admin?'admin@example.test':'sports@example.test'} :
         path.endsWith('cse_members') ? [{role:admin?'admin':'editor',commissions:admin?null:['Sports']}] : null;
+      if (path.endsWith('cse_workspace_generation')) data=api.epoch;
+      if (path.endsWith('cse_documents')) data=[];
+      if (path.endsWith('cse_activities')) {
+        const method=options.method || 'GET';
+        if (method==='GET') data=api.rows;
+        if (method==='POST') { const row=JSON.parse(options.body); row.version=1;
+          if (!api.rows.some(r=>r.id===row.id)) api.rows.push(row);
+          data=[row];
+        }
+        if (method==='PATCH') {
+          const row=api.rows.find(r=>'eq.'+r.id===request.searchParams.get('id') && 'eq.'+r.version===request.searchParams.get('version'));
+          if(row) {Object.assign(row,JSON.parse(options.body)); row.version++;}
+          data=row?[row]:[];
+        }
+      }
       if (path.endsWith('cse_list_accounts')) data=accounts;
       if (path.endsWith('cse_set_access')) {
         const args=JSON.parse(options.body), next=accounts.filter(a=>a.email!==args.address);
@@ -90,13 +123,57 @@ module.exports = async function checkV13({ send, evaluate, base, check, shot }) 
   await evaluate("CSE.app.go('#/fiche/fixture-0')");
   await ready("document.querySelector('.steps')");
   check('V13 · commission attribuée modifiable', await evaluate("return document.querySelector('[data-key=title] input')?.value==='Sports' && !document.querySelector('#main .page-head')?.textContent.includes('Ajouter au MEL')"));
+  await ready("window.testCloud.rows.length===1 && !CSE.app.access().busy");
+  check('Synchronisation automatique à la connexion, limitée à la commission', await evaluate("return testCloud.rows[0].payload.commission==='Sports' && !!CSE.app.item('fixture-0').cloud?.id"));
+  await evaluate(`const field=document.querySelector('[data-key=title] input'); field.focus(); field.value='Sports en équipe';
+    field.dispatchEvent(new Event('input',{bubbles:true}));`);
+  await ready("testCloud.rows[0].title==='Sports en équipe' && !CSE.app.access().busy");
+  check('Envoi après la saisie sans perte de focus', await evaluate("return document.activeElement===document.querySelector('[data-key=title] input') && testCloud.rows.length===1"));
+  await evaluate("testCloud.rows[0].title='Sports du vendredi'; testCloud.rows[0].payload.title='Sports du vendredi'; testCloud.rows[0].version++;");
+  await ready("testCloud.requests.some(r=>r.searchParams.get('select')==='id,version' && r.pathname.endsWith('cse_activities'))");
+  check('Vérification périodique et protection du champ en cours', await evaluate("return document.activeElement.value==='Sports en équipe' && CSE.app.item('fixture-0').title==='Sports en équipe'"));
+  await evaluate("document.activeElement.blur()");
+  await ready("CSE.app.item('fixture-0').title==='Sports du vendredi' && document.querySelector('[data-key=title] input')?.value==='Sports du vendredi'");
   await evaluate("CSE.app.go('#/mel')");
   await ready("document.querySelector('.read-slide')");
   check('V13 · MEL lisible et liens d’édition limités aux fiches autorisées', await evaluate("return !document.querySelector('.composer') && !!document.querySelector('.read-slide a[href=\"#/fiche/fixture-0\"]') && !document.querySelector('.read-slide a[href=\"#/fiche/fixture-1\"]')"));
   await evaluate("CSE.app.go('#/espace-partage')");
   await ready("document.querySelector('.reset-panel')");
+  await evaluate("window.testCloud.down=true; window.dispatchEvent(new Event('online'))");
+  await ready("document.querySelector('[data-sync-status]')?.textContent.includes('interrompue')");
+  check('Panne réseau temporaire, session et modifications locales conservées', await evaluate("return CSE.app.access().connected && CSE.app.item('fixture-0').title==='Sports du vendredi'"));
+  await evaluate("testCloud.down=false; window.dispatchEvent(new Event('online'))");
+  await ready("document.querySelector('[data-sync-status]')?.textContent.includes('Dernière vérification')");
+  check('Reprise automatique au retour du réseau', await evaluate("return CSE.app.access().connected && testCloud.rows.length===1"));
+  await evaluate("document.querySelector('[data-sync-toggle]').click();");
+  check('Choix du mode manuel sur cet appareil', await evaluate("return document.querySelector('[data-sync-status]').textContent.includes('Mode manuel')"));
+  await evaluate(`CSE.app.item('fixture-0').summary='Modification manuelle'; CSE.app.save('items');
+    await new Promise(resolve=>setTimeout(resolve,3300));`);
+  check('Mode manuel sans envoi en arrière-plan', await evaluate("return testCloud.rows[0].payload.summary!=='Modification manuelle'"));
+  await evaluate("document.querySelector('button[data-sync-action].primary').click()");
+  await ready("testCloud.rows[0].payload.summary==='Modification manuelle' && !CSE.app.access().busy");
+  await evaluate("CSE.app.go('#/tableau-de-bord')");
+  await ready("document.querySelector('.friday-panel')");
+  check('Accueil du vendredi limité aux commissions attribuées', await evaluate("return [...document.querySelectorAll('.friday-panel a')].some(a=>a.href.endsWith('fixture-0')) && ![...document.querySelectorAll('.friday-panel a')].some(a=>a.href.endsWith('fixture-1'))"));
+  await evaluate("CSE.app.go('#/fiche/fixture-0')");
+  await ready("document.querySelector('[data-item-sync]')?.textContent.includes('Partagée')");
+  await evaluate(`const it=CSE.app.item('fixture-0'); it.pricing.fixed='20'; CSE.app.save('items');
+    const remote=testCloud.rows[0]; remote.payload.location='Paris'; remote.version++;`);
+  check('État sur la fiche · confirmation puis modification locale en mode manuel',await evaluate("return document.querySelector('[data-item-sync]').textContent.includes('manuellement')"));
+  await evaluate("CSE.app.go('#/espace-partage')");
+  await ready("document.querySelector('button[data-sync-action].primary')");
+  await evaluate("document.querySelector('button[data-sync-action].primary').click()");
+  await ready("document.querySelector('.conflict-list a')");
+  await evaluate("document.querySelector('.conflict-list a').click()");
+  await ready("document.querySelector('.conflict-field')");
+  check('Comparaison · lieu du collègue et tarif local proposés', await evaluate("return document.querySelector('input[name=compare-location]:checked')?.value==='current' && document.querySelector('input[name=compare-pricing]:checked')?.value==='local'"));
+  await evaluate("Array.from(document.querySelectorAll('#main button')).find(b=>b.textContent==='Appliquer les choix').click()");
+  await ready("document.querySelector('[data-item-sync]') && CSE.app.item('fixture-0').pricing.fixed==='20' && CSE.app.item('fixture-0').location==='Paris'");
+  check('Résolution · original conservé et copie archivée', await evaluate("return CSE.app.p().items.some(it=>it.cloud?.resolved && it.archived) && testCloud.rows.length===1"));
+  await evaluate("CSE.app.go('#/espace-partage')");
+  await ready("document.querySelector('.reset-panel')");
   await evaluate("document.querySelector('.reset-panel button').click(); document.querySelector('dialog .dlg-foot button').click();");
-  check('V13 · annulation de la remise à zéro', await evaluate('return CSE.app.p().items.length===2'));
+  check('V13 · annulation de la remise à zéro', await evaluate('return CSE.app.p().items.filter(it=>!it.archived).length===2'));
   await evaluate(`document.querySelector('.reset-panel button').click();
     const d=document.querySelector('dialog'); d.querySelector('input').value='EFFACER'; d.querySelector('.dlg-foot .danger').click();`);
   await ready("CSE.app.p()?.items.length===0 && document.querySelector('h1')?.textContent==='Votre espace CSE'");

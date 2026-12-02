@@ -508,7 +508,7 @@
             fs.appendChild(h('p', { class: 'small', style: { margin: '4px 0' } }, 'Ordre des cartes :'));
             fs.appendChild(ord);
           }
-          var cands = App.p().items.filter(function (it) { return !it.archived && (it.type === 'activity' || it.type === 'partner' || it.type === 'info'); })
+          var cands = App.p().items.filter(function (it) { return !it.archived && !C.model.isRecoveryItem(it) && (it.type === 'activity' || it.type === 'partner' || it.type === 'info'); })
             .sort(function (a, b) { return (suggested(b) ? 1 : 0) - (suggested(a) ? 1 : 0) || C.compose.byDate(a, b); });
           var ul = h('ul', { class: 'picker' });
           cands.forEach(function (it) {
@@ -550,7 +550,7 @@
         function drawPick() {
           ui.clear(ul);
           var n = q.value.trim().toLocaleLowerCase('fr');
-          App.p().items.filter(function (it) { return !it.archived && (!n || String(it.title).toLocaleLowerCase('fr').indexOf(n) >= 0); }).sort(C.compose.byDate).forEach(function (it) {
+          App.p().items.filter(function (it) { return !it.archived && !C.model.isRecoveryItem(it) && (!n || String(it.title).toLocaleLowerCase('fr').indexOf(n) >= 0); }).sort(C.compose.byDate).forEach(function (it) {
             var inMel = issue.pages.some(function (x) { return x.itemId === it.id; });
             var notEligible=issue.scheduleEnabled && it.type==='activity' && !C.compose.publication(it,issue.refDate,App.p().settings).include;
             var c = h('input', { type: 'checkbox', checked: !notEligible && !!chosen[it.id], disabled: notEligible });

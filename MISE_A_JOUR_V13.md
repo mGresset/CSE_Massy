@@ -1,5 +1,7 @@
 # CSE Studio V13
 
+La V13.1 ajoute une liste de préparation du vendredi, le suivi du partage par fiche et la comparaison des versions. Retrouvez les exemples et la configuration détaillée dans le [guide d’utilisation intégré](guide.html). Si la migration V13 est déjà installée, la V13.1 utilise le même schéma.
+
 ## Préparer le MEL du vendredi
 
 Dans **Planning**, choisissez un jour de la semaine à préparer. Le planning affiche le numéro du MEL et son vendredi d’envoi. Par exemple, le MEL de la semaine 50, qui commence le lundi 7 décembre 2026, est préparé pour le **vendredi 4 décembre**. Les inscriptions qui se terminent ce vendredi restent éligibles. La duplication propose la semaine suivante, y compris au changement d’année.
@@ -46,7 +48,11 @@ Les anciens comptes **Rédacteur** conservent leur accès de coordination. Pour 
 
 ## Travailler depuis deux postes
 
-Chaque navigateur conserve une copie locale. Cliquez sur **Synchroniser maintenant** avant de commencer, puis après vos modifications. Le deuxième poste reçoit le travail lors de sa prochaine synchronisation. Les diapositives d’un MEL publié utilisent son instantané. Une correction de la fiche source sert aux brouillons et aux prochaines éditions.
+Chaque navigateur conserve une copie locale. La synchronisation automatique est activée par défaut pour les comptes autorisés. Elle démarre à la connexion, envoie les modifications après trois secondes de pause et recherche les nouveautés de l’équipe toutes les minutes lorsque l’onglet est visible. Elle reprend au retour sur l’onglet ou au rétablissement du réseau. Les mises à jour reçues qui pourraient interrompre une saisie attendent la sortie du champ ou la fermeture du dialogue.
+
+Dans **Espace partagé**, vous pouvez consulter l’état du partage, cliquer sur **Synchroniser maintenant** ou désactiver la synchronisation automatique pour ce navigateur. Hors ligne, une session déjà ouverte garde les modifications sur l’appareil en attendant la prochaine connexion. Après un effacement uniquement local, la prochaine synchronisation peut récupérer les données présentes sur le serveur.
+
+Les diapositives d’un MEL publié utilisent son instantané. Une correction de la fiche source sert aux brouillons et aux prochaines éditions.
 
 En cas de modification concurrente, consultez le bilan dans **Espace partagé**. Il indique les éléments reçus, envoyés ou en conflit. Les copies locales récupérées restent disponibles pour comparer ou reprendre le travail. La déconnexion ferme l’accès à l’application partagée sur ce navigateur. Les données déjà téléchargées sur le poste y restent jusqu’à leur effacement.
 

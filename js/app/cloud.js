@@ -6,11 +6,16 @@
   var CONFIG_KEY = 'cse-studio-massy:v9:cloud-config', SESSION_KEY = 'cse-studio-massy:v9:cloud-session';
   var config = null, session = null, user = null, role = null, lastReport = null, busy = false, notice = '';
   var commissions = [], generation = 0;
+  var POLL_MS = 60000, EDIT_MS = 3000;
+  var AUTO_KEY = 'cse-studio-massy:v13:auto-sync', enabled = true;
+  var timer = 0, flight = null, dirty = true, deferred = false, redraw = false, resetRequired = false;
+  var lastInput = 0, lastCheck = '', failure = '', failures = 0, retryAt = 0, listening = false;
   var ROLE_LABEL = { editor: 'Rédacteur', reviewer: 'Relecteur', admin: 'Administrateur' };
 
   function readJSON(store, k) { try { return JSON.parse(store.getItem(k) || 'null'); } catch (e) { return null; } }
   function validOrigin(u) { try { var x = new URL(u); return x.protocol === 'https:' && !x.username && !x.password ? x.origin : ''; } catch (e) { return ''; } }
   function loadConfig() {
+    enabled = localStorage.getItem(AUTO_KEY) !== 'off';
     var c = root.CSE_CLOUD_CONFIG || readJSON(localStorage, CONFIG_KEY);
     config = c && validOrigin(c.url) && c.key ? { url: validOrigin(c.url), key: String(c.key) } : null;
     session = readJSON(sessionStorage, SESSION_KEY);
@@ -19,7 +24,11 @@
   function parse(res) {
     return res.text().then(function (t) {
       var body = t; try { body = t ? JSON.parse(t) : null; } catch (e) { /* texte brut */ }
-      if (!res.ok) throw Error(body && typeof body === 'object' ? (body.message || body.error_description || body.error || body.hint || 'Erreur ' + res.status) : 'Erreur HTTP ' + res.status);
+      if (!res.ok) {
+        var err = Error(body && typeof body === 'object' ? (body.message || body.error_description || body.error || body.hint || 'Erreur ' + res.status) : 'Erreur HTTP ' + res.status);
+        err.status = res.status;
+        throw err;
+      }
       return body;
     });
   }
@@ -29,14 +38,17 @@
   }
   function refresh() {
     if (!session || !session.refresh_token) return Promise.reject(Error('Session expirée : reconnectez-vous.'));
-    return fetch(config.url + '/auth/v1/token?grant_type=refresh_token', { method: 'POST', headers: headers(false), body: JSON.stringify({ refresh_token: session.refresh_token }) }).then(parse).then(setSession);
+    return fetch(config.url + '/auth/v1/token?grant_type=refresh_token', { method: 'POST', signal: AbortSignal.timeout(30000), headers: headers(false), body: JSON.stringify({ refresh_token: session.refresh_token }) }).then(parse).then(setSession, function (e) {
+      if (e.status === 400) e.status = 401;
+      throw e;
+    });
   }
   function api(path, opts) {
     opts = opts || {};
     if (!config) return Promise.reject(Error('Espace partagé non configuré.'));
     if (!session) return Promise.reject(Error('Connexion requise.'));
     var pre = (session.expires_at || 0) < Math.floor(Date.now() / 1000) + 60 ? refresh() : Promise.resolve();
-    return pre.then(function () { return fetch(config.url + path, { method: opts.method || 'GET', headers: Object.assign(headers(), { 'x-client-info': 'cse-studio/13 generation/' + generation }, opts.headers || {}), body: opts.body }); }).then(parse);
+    return pre.then(function () { return fetch(config.url + path, { method: opts.method || 'GET', signal: AbortSignal.timeout(30000), headers: Object.assign(headers(), { 'x-client-info': 'cse-studio/13 generation/' + generation }, opts.headers || {}), body: opts.body }); }).then(parse);
   }
   /** Lien magique reçu : #access_token=…&refresh_token=… (à traiter avant la navigation). */
   function consumeHash() {
@@ -61,52 +73,182 @@
       role = Array.isArray(rows) && rows[0] ? rows[0].role : null;
       commissions = role ? rows[0].commissions : [];
       if (!role) notice = 'Adresse vérifiée. Demandez à l’administrateur de vous accorder un accès.';
+      else if (/^(Adresse vérifiée|Vérification de la connexion impossible|Lien de connexion reçu)/.test(notice)) notice = '';
       return role;
-    }).catch(function (e) { notice = 'Connexion impossible : ' + e.message; signOut(true); });
+    });
   }
   function signIn(email) {
     var redirect = location.origin + location.pathname;
     return fetch(config.url + '/auth/v1/otp?redirect_to=' + encodeURIComponent(redirect), { method: 'POST', headers: headers(false), body: JSON.stringify({ email: email, create_user: true }) }).then(parse);
   }
-  function signOut(silent) { session = null; user = null; role = null; commissions = []; lastReport = null; sessionStorage.removeItem(SESSION_KEY); if (!silent) notice = 'Déconnecté. Les données locales restent disponibles.'; }
+  function signOut(silent) {
+    clearTimeout(timer);
+    session = null; user = null; role = null; commissions = []; lastReport = null;
+    dirty = true; resetRequired = deferred = redraw = false; lastCheck = failure = ''; failures = retryAt = 0;
+    sessionStorage.removeItem(SESSION_KEY);
+    if (!silent) notice = 'Déconnecté. Les données locales restent disponibles.';
+  }
 
   function embed(ref) { return C.images.url(ref); }
   function intern(dataUrl) { return C.images.put(dataUrl); }
-  /** Synchronisation complète : fiches puis documents (paramètres, catégories, MEL). */
-  function syncNow() {
-    if (busy) return Promise.resolve(lastReport);
-    if (!role) return Promise.reject(Error('Connectez-vous avec un compte autorisé.'));
-    busy = true;
-    var p = App.p();
-    C.store.snapshot('Avant synchronisation avec l’espace partagé');
-    var rep = {};
-    return whoami().then(function () {
-      if (!role) throw Error(notice || 'Accès révoqué.');
-      return rpc('cse_workspace_generation');
-    }).then(function (epoch) {
-      if (!Number.isInteger(epoch)) throw Error('Espace partagé indisponible.');
-      var known = p.cloud && p.cloud.generation || 0;
-      if (epoch !== known && (p.items.length || p.issues.length || (p.trash || []).length || p.cloud && p.cloud.lastSync ||
-          JSON.stringify(p.settings) !== JSON.stringify(C.model.blankProject().settings) || JSON.stringify(p.categories) !== JSON.stringify(C.model.defaultCategories()))) {
-        throw Error('L’espace partagé a été remis à zéro. Sauvegardez vos données locales si nécessaire, puis effacez cet appareil avant la synchronisation.');
+  async function activityId(localId) {
+    var digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('CSE Studio/activité/' + localId));
+    var bytes = new Uint8Array(digest, 0, 16);
+    bytes[6] = (bytes[6] & 15) | 128;
+    bytes[8] = (bytes[8] & 63) | 128;
+    var hex = Array.from(bytes, function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+    return [hex.slice(0,8), hex.slice(8,12), hex.slice(12,16), hex.slice(16,20), hex.slice(20)].join('-');
+  }
+  var sendingItem = '';
+  function itemStatus(it) {
+    if (C.cloudSync.isRecovery(it)) return it.cloud && it.cloud.resolved ? 'Comparaison terminée' : 'Copie locale à comparer';
+    if (C.store.isVolatile()) return 'Démonstration';
+    if (!config) return 'Sur cet appareil';
+    var c = it.cloud;
+    if (c && c.deleted) return 'Retirée du partage';
+    if (c && c.id && c.hash === C.cloudSync.itemHash(it)) {
+      var date = new Date(c.confirmedAt);
+      return isNaN(date.getTime()) ? 'Partagée' : 'Partagée · ' + date.toLocaleString('fr-FR', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'});
+    }
+    if (!role || navigator.onLine === false) return 'En attente de connexion';
+    if (sendingItem === it.id) return 'Envoi en cours…';
+    if (!String(it.title).trim()) return 'À compléter avant partage';
+    if (!c && it.archived && !it.autoArchived) return 'Archive locale';
+    if (!C.cloudSync.canWriteItem(role, commissions, it) && !(role === 'reviewer' && c && c.id)) return 'Copie locale · lecture seule';
+    if (failure) return 'En attente · consulter le bilan';
+    return enabled ? 'En attente d’envoi' : 'À synchroniser manuellement';
+  }
+  function updateItemBadges() {
+    document.querySelectorAll('[data-item-sync]').forEach(function (b) {
+      var item = App.item(b.dataset.itemSync);
+      if (item) { var label = itemStatus(item); if (b.textContent !== label) b.textContent = label; }
+    });
+  }
+  function editing() {
+    var field = document.activeElement;
+    return Date.now() - lastInput < 1000 || document.querySelector('dialog[open], [data-preserve-sync]') ||
+      (field && (field.matches('textarea,select,input:not([type=checkbox]):not([type=radio]):not([type=button])') || field.isContentEditable));
+  }
+  function statusText() {
+    if (!enabled && !busy) return 'Mode manuel. Cliquez sur « Synchroniser maintenant » pour partager les modifications.';
+    if (navigator.onLine === false) return 'Hors ligne. La synchronisation reprendra au retour de la connexion.';
+    if (failure) return failure;
+    if (busy) return 'Synchronisation en cours…';
+    if (deferred) return 'Modifications reçues en attente de la fin de votre saisie.';
+    if (dirty) return 'Synchronisation en attente.';
+    return lastCheck ? 'Dernière vérification · ' + new Date(lastCheck).toLocaleTimeString('fr-FR') : 'Synchronisation automatique activée.';
+  }
+  function showStatus() {
+    updateItemBadges();
+    var node = document.querySelector('[data-sync-status]');
+    if (node) node.textContent = statusText();
+    document.querySelectorAll('[data-sync-action]').forEach(function (b) { b.disabled = busy; });
+  }
+  function schedule(delay) {
+    clearTimeout(timer);
+    if (!enabled || !session || resetRequired || document.hidden || navigator.onLine === false) return;
+    timer = setTimeout(function () { syncNow(true).catch(function () { /* État affiché et nouvelle tentative planifiée. */ }); }, Math.max(delay, retryAt - Date.now()));
+  }
+  function flushView() {
+    if (redraw && !editing()) { redraw = false; App.refresh(); }
+  }
+  function startAuto() {
+    if (!listening) {
+      listening = true;
+      C.store.on(function () { dirty = true; updateItemBadges(); if (!busy) schedule(EDIT_MS); });
+      document.addEventListener('input', function () { lastInput = Date.now(); });
+      function afterInput() {
+        setTimeout(function () { flushView(); if (deferred && !busy && !editing()) schedule(0); }, 1100);
       }
-      generation = epoch;
-      p.cloud = p.cloud || {}; p.cloud.generation = epoch;
-      return C.cloudSync.syncItems(p, api, { role: role, commissions: commissions, embed: embed, intern: intern });
-    }).then(function (r1) {
-      rep.items = r1;
-      return C.cloudSync.syncDocs(p, api, { role: role, commissions: commissions, exportDesignMedia:C.images.exportMap, importDesignMedia:C.images.importMap });
-    }).then(function (r2) {
-      rep.docs = r2;
-      p.cloud = p.cloud || {}; p.cloud.lastSync = new Date().toISOString();
-      lastReport = rep;
-      busy = false;
-      C.store.set(p, 'replace');
-      var conflicts = rep.items.conflicts.length + rep.docs.conflicts.length;
-      var errors = rep.items.errors.length + rep.docs.errors.length;
-      ui.toast('Synchronisation · ' + (rep.items.pulled + rep.docs.pulled) + ' reçu(s), ' + (rep.items.pushed + rep.items.created + rep.docs.pushed) + ' envoyé(s)' + (conflicts ? ', ' + conflicts + ' conflit(s)' : '') + (errors ? ', ' + errors + ' erreur(s). Consultez le bilan' : '') + '.', conflicts || errors ? 'error' : 'ok', 7000);
-      return rep;
-    }).finally(function () { if (busy) { busy = false; App.refresh(); } });
+      document.addEventListener('focusout', afterInput);
+      document.addEventListener('close', afterInput, true);
+      function resume() { if (!document.hidden) { flushView(); schedule(250); } else clearTimeout(timer); }
+      document.addEventListener('visibilitychange', resume);
+      root.addEventListener('online', function () { retryAt = 0; resume(); showStatus(); });
+      root.addEventListener('offline', function () { clearTimeout(timer); showStatus(); });
+      root.addEventListener('storage', function (e) {
+        if (e.key !== AUTO_KEY) return;
+        enabled = e.newValue !== 'off'; schedule(250);
+        var toggle = document.querySelector('[data-sync-toggle]');
+        if (toggle) toggle.checked = enabled;
+        showStatus();
+      });
+    }
+    schedule(250);
+  }
+  async function synchronize(automatic) {
+    var p = App.p(), permissions = JSON.stringify([role, commissions]);
+    var full = !automatic || dirty;
+    dirty = false;
+    var nextRole = await whoami();
+    if (permissions !== JSON.stringify([role, commissions])) { full = true; App.refresh(); }
+    if (!nextRole) return;
+    if (automatic && deferred && !full && editing()) return;
+    function currentApi(path, opts) {
+      if (p !== App.p()) throw Error('Le projet local a changé. La synchronisation va reprendre.');
+      return api(path, opts);
+    }
+    var epoch = await rpc('cse_workspace_generation');
+    if (!Number.isInteger(epoch)) throw Error('Espace partagé indisponible.');
+    var known = p.cloud && p.cloud.generation || 0;
+    if (epoch !== known && (p.items.length || p.issues.length || (p.trash || []).length || p.cloud && p.cloud.lastSync ||
+        JSON.stringify(p.settings) !== JSON.stringify(C.model.blankProject().settings) || JSON.stringify(p.categories) !== JSON.stringify(C.model.defaultCategories()))) {
+      resetRequired = true;
+      throw Error('L’espace partagé a été remis à zéro. Sauvegardez vos données locales si nécessaire, puis effacez cet appareil avant la synchronisation.');
+    }
+    generation = epoch; resetRequired = false;
+    if (!full && !await C.cloudSync.remoteChanged(p, currentApi)) { lastCheck = new Date().toISOString(); return; }
+    if (!automatic) C.store.snapshot('Avant synchronisation avec l’espace partagé');
+    p.cloud = p.cloud || {}; p.cloud.generation = epoch;
+    var canPull = function () { return p === App.p() && (!automatic || !editing()); };
+    var opts = { role: role, commissions: commissions, sending: function (id) { sendingItem = id; updateItemBadges(); }, canPull: canPull, embed: embed, intern: intern, activityId: root.crypto && root.crypto.subtle ? activityId : null,
+      exportDesignMedia: C.images.exportMap, importDesignMedia: C.images.importMap };
+    var items = await C.cloudSync.syncItems(p, currentApi, opts);
+    if (items.pulled || items.orphaned) redraw = true;
+    var docs = await C.cloudSync.syncDocs(p, currentApi, opts);
+    if (p !== App.p()) throw Error('Le projet local a changé. La synchronisation va reprendre.');
+    var conflicts = items.conflicts.length + docs.conflicts.length, errors = items.errors.length + docs.errors.length;
+    var received = items.pulled + docs.pulled, sent = items.pushed + items.created + docs.pushed;
+    deferred = !!(items.deferred || docs.deferred);
+    p.cloud.lastSync = lastCheck = new Date().toISOString();
+    var report = { items: items, docs: docs };
+    if (!automatic || received || sent || conflicts || errors || items.orphaned || !lastReport) lastReport = report;
+    if (!automatic || received || (location.hash === '#/espace-partage' && (sent || conflicts || errors))) redraw = true;
+    if (!automatic || conflicts || errors) {
+      var message = 'Synchronisation · ' + received + ' reçu(s), ' + sent + ' envoyé(s)' + (conflicts ? ', ' + conflicts + ' conflit(s)' : '') + (errors ? ', ' + errors + ' erreur(s). Consultez le bilan' : '') + '.';
+      if (!automatic || failure !== message) ui.toast(message, conflicts || errors ? 'error' : 'ok', 7000);
+      if (errors || conflicts) { failure = message; dirty = true; }
+    }
+    C.store.saveNow();
+    return report;
+  }
+  function syncNow(automatic) {
+    if (flight) return flight;
+    if (busy || !session) return Promise.reject(Error('Synchronisation indisponible.'));
+    if (automatic && (document.hidden || navigator.onLine === false || resetRequired)) return Promise.resolve();
+    clearTimeout(timer); busy = true; showStatus();
+    flight = synchronize(automatic === true).then(function (report) {
+      if (report && (report.items.errors.length || report.docs.errors.length || report.items.conflicts.length || report.docs.conflicts.length)) {
+        retryAt = Date.now() + POLL_MS;
+      } else { failure = ''; failures = retryAt = 0; }
+      return report;
+    }).catch(function (e) {
+      if (e.status === 401 || e.status === 403 || e.status === 400 && !role) {
+        signOut(true); notice = 'Connexion à renouveler. ' + e.message; App.refresh();
+      } else {
+        dirty = true;
+        var message = resetRequired ? e.message : 'Synchronisation interrompue. Nouvelle tentative automatique. ' + e.message;
+        if (automatic && failure !== message && navigator.onLine !== false) ui.toast(message, 'error');
+        failure = message; failures++; retryAt = Date.now() + Math.min(POLL_MS * 5, 5000 * Math.pow(2, Math.min(6, failures - 1)));
+        // Une première série d’écritures peut déjà avoir été acceptée par le serveur.
+        if (role) C.store.saveNow();
+      }
+      throw e;
+    }).finally(function () {
+      busy = false; flight = null; sendingItem = '';
+      flushView(); showStatus(); schedule(dirty ? EDIT_MS : deferred && !editing() ? 1000 : POLL_MS);
+    });
+    return flight;
   }
 
   function roleLabel(r, scopes) {
@@ -182,7 +324,7 @@
     var box = h('div');
     function draw() {
       ui.clear(box);
-      box.appendChild(h('p', { class: 'small muted' }, 'Les fiches, les photos, les réglages et les MEL sont enregistrés sur cet appareil. Pour travailler à plusieurs, connectez-vous par e-mail, puis cliquez sur « Synchroniser » avant de commencer et après vos modifications.'));
+      box.appendChild(h('p', { class: 'small muted' }, 'Chaque navigateur garde une copie locale. Une fois connecté, votre travail est envoyé après quelques secondes. L’application vérifie les changements de l’équipe toutes les minutes lorsque l’onglet est visible.'));
       box.appendChild(h('p', { class: 'small muted' }, 'Chaque membre peut lire les diapositives de toutes les commissions. Le rédacteur modifie les fiches qui lui sont attribuées. La coordination assemble le MEL, le relecteur valide les fiches et l’administrateur gère les accès. En cas de modifications simultanées, consultez le bilan de synchronisation pour retrouver votre copie locale.'));
       if (notice) box.appendChild(h('div', { class: 'alert info small' }, notice));
       var url = h('input', { type: 'url', value: config ? config.url : '', placeholder: 'https://votre-projet.supabase.co' });
@@ -219,8 +361,18 @@
       }
       box.appendChild(h('div', { class: 'row', style: { marginTop: '12px' } },
         h('span', { class: 'chip ' + (role ? 'ok' : 'warn') }, user ? (user.email || 'Connecté') + (role ? ' · ' + roleLabel(role, commissions) : ' · sans accès') : 'Vérification…'),
-        role ? h('button', { class: 'btn primary', type: 'button', disabled: busy, onclick: function (e) { var b = e.currentTarget; b.disabled = true; b.textContent = 'Synchronisation…'; syncNow().catch(function (err) { ui.toast(err.message, 'error'); }); } }, '☁ Synchroniser maintenant') : null,
-        h('button', { class: 'btn ghost', type: 'button', disabled: busy, onclick: function () { signOut(); App.refresh(); } }, 'Se déconnecter')));
+        role ? h('button', { class: 'btn primary', type: 'button', 'data-sync-action': '', disabled: busy, onclick: function () { syncNow().catch(function (err) { ui.toast(err.message, 'error'); }); } }, '☁ Synchroniser maintenant') : null,
+        h('button', { class: 'btn ghost', type: 'button', 'data-sync-action': '', disabled: busy, onclick: function () { if (!busy) { signOut(); App.refresh(); } } }, 'Se déconnecter')));
+      if (role) {
+        var toggle = h('input', { type: 'checkbox', 'data-sync-toggle': '', checked: enabled });
+        toggle.addEventListener('change', function () {
+          enabled = toggle.checked; localStorage.setItem(AUTO_KEY, enabled ? 'on' : 'off'); retryAt = 0;
+          schedule(250); showStatus();
+        });
+        box.appendChild(h('label', { class: 'check' }, toggle, 'Synchronisation automatique sur cet appareil'));
+        box.appendChild(h('p', { class: 'small muted', 'data-sync-status': '', role: 'status' }, statusText()));
+      }
+      if (role && App.conflictList) box.appendChild(App.conflictList());
       if (role === 'admin') box.appendChild(accountsPanel());
       var p = App.p();
       if (p.cloud && p.cloud.lastSync) box.appendChild(h('p', { class: 'small muted' }, 'Dernière synchronisation : ' + new Date(p.cloud.lastSync).toLocaleString('fr-FR')));
@@ -228,7 +380,7 @@
         var r = lastReport;
         box.appendChild(h('ul', { class: 'issues' },
           h('li', { class: 'ok' }, h('span', { class: 'ic' }, '✓'), h('span', {}, 'Fiches : ' + r.items.pulled + ' reçue(s), ' + (r.items.pushed + r.items.created) + ' envoyée(s)' + (r.items.orphaned ? ', ' + r.items.orphaned + ' supprimée(s) en ligne (conservées ici)' : '') + '. Documents : ' + r.docs.pulled + ' reçu(s), ' + r.docs.pushed + ' envoyé(s).')),
-          r.items.conflicts.map(function (c) { return h('li', { class: 'warn' }, h('span', { class: 'ic' }, '!'), h('span', {}, 'Fiche « ' + c + ' » en conflit : retrouvez sa version locale dans la Bibliothèque, sous « (version locale en conflit) ».')); }),
+          r.items.conflicts.map(function (c) { return h('li', { class: 'warn' }, h('span', { class: 'ic' }, '!'), h('span', {}, 'Fiche « ' + c + ' » en conflit. Ouvrez la comparaison disponible ou relancez la synchronisation pour récupérer la dernière version.')); }),
           r.docs.conflicts.map(function (c) { return h('li', { class: 'warn' }, h('span', { class: 'ic' }, '!'), h('span', {}, 'Document « ' + c + ' » en conflit : consultez les copies locales ci-dessous. Si le serveur a refusé l’envoi, les changements restent locaux jusqu’à la prochaine synchronisation.')); }),
           r.items.errors.concat(r.docs.errors).map(function (c) { return h('li', { class: 'block' }, h('span', { class: 'ic' }, '✕'), h('span', {}, c)); })));
       }
@@ -273,7 +425,7 @@
                 p.settings = C.model.normalizeSettings(entry.settings);
                 p.categories = C.model.normalizeCategories(entry.categories);
                 C.store.set(p, 'replace');
-                notice = 'Paramètres restaurés sur cet appareil. Aucune donnée n’a été publiée automatiquement.';
+                notice = 'Paramètres restaurés. Ils seront partagés à la prochaine synchronisation.';
                 draw();
               });
             } }, 'Restaurer ici')));
@@ -286,17 +438,29 @@
   }
   App.cloud = {
     consumeHash: consumeHash,
-    init: function () { loadConfig(); return config && session ? whoami() : Promise.resolve(); },
+    init: async function () {
+      loadConfig();
+      if (!config || !session || C.store.isVolatile()) return;
+      try { await whoami(); } catch (e) {
+        notice = 'Vérification de la connexion impossible. ' + e.message;
+        if ([400, 401, 403].includes(e.status)) { signOut(true); return; }
+      }
+      startAuto();
+    },
     resetData: async function (shared) {
+      if (flight) await flight.catch(function () { /* La remise à zéro permet aussi de récupérer après un ancien partage. */ });
       if (busy || (shared && role !== 'admin')) throw Error('Remise à zéro indisponible.');
       busy = true;
+      clearTimeout(timer);
       try {
         var epoch = shared ? await rpc('cse_reset_workspace') : undefined;
         await C.store.reset(epoch);
-        lastReport = null;
-      } finally { busy = false; }
+        lastReport = null; lastCheck = failure = ''; retryAt = failures = 0;
+        dirty = true; resetRequired = deferred = redraw = false;
+      } finally { busy = false; schedule(POLL_MS); }
     },
 
+    itemBadge: function (it) { return h('span', { class: 'item-sync', dataset: {itemSync: it.id}, role: 'status' }, itemStatus(it)); },
     settingsPanel: settingsPanel,
     sync: syncNow,
     state: function () { return { configured: !!config, connected: !!role, role: role, commissions: commissions, busy: busy }; }

@@ -266,6 +266,9 @@
     });
     return out;
   }
+  function isRecoveryItem(it) {
+    return !!(it.cloud && it.cloud.conflictOf || !(it.cloud && it.cloud.id) && / \(version locale en conflit\)$/.test(it.title));
+  }
   function normalizeItem(raw) {
     var o = isObj(raw) ? raw : {};
     var b = blankItem(o.type);
@@ -455,7 +458,7 @@
     CAL_STATES: CAL_STATES, calendarDay: calendarDay, hoursFromLabel: hoursFromLabel, cycleCalendarDay: cycleCalendarDay,
     uid: uid, slug: slug, defaultCategories: defaultCategories, normalizeCategories: normalizeCategories, defaultSettings: defaultSettings,
     defaultBanner: defaultBanner, normalizeBanner: normalizeBanner, normalizeAppearance: normalizeAppearance, normalizeVisualEdits: normalizeVisualEdits,
-    normalizeSettings: normalizeSettings, normalizeContacts: normalizeContacts, blankItem: blankItem, normalizeItem: normalizeItem,
+    normalizeSettings: normalizeSettings, normalizeContacts: normalizeContacts, isRecoveryItem: isRecoveryItem, blankItem: blankItem, normalizeItem: normalizeItem,
     blankPage: blankPage, normalizePage: normalizePage, blankIssue: blankIssue, weeklyIssue: weeklyIssue, setIssueWeek: setIssueWeek, normalizeIssue: normalizeIssue,
     blankProject: blankProject, normalizeProject: normalizeProject, categoryOf: categoryOf, categoryName: categoryName
   };

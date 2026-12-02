@@ -188,7 +188,14 @@
     changed('items');
     return e.item;
   }
-  function emptyTrash() { project.trash = []; changed('items'); }
+  function emptyTrash() {
+    if (project.cloud) {
+      var hidden = new Set(project.cloud.hiddenItems || []);
+      (project.trash || []).forEach(function (e) { if (e.item.cloud && e.item.cloud.id) hidden.add(e.item.cloud.id); });
+      project.cloud.hiddenItems = Array.from(hidden);
+    }
+    project.trash = []; changed('items');
+  }
   function legacyPresent() {
     if (volatile) return [];
     var st = ls(); if (!st) return [];

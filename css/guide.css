@@ -1,0 +1,13 @@
+.guide-top,.guide-shell{max-width:76rem;margin:auto;padding:1.2rem clamp(1rem,4vw,3rem)}
+.guide-top{display:flex;align-items:center;justify-content:space-between;gap:1rem;border-bottom:1px solid var(--line)}
+.guide-top>a:last-child{font-weight:600}.guide-head{padding:1.5rem 0}.guide-head h1{font-size:clamp(2rem,4vw,3rem);margin:0;color:var(--navy)}.guide-head p{margin:.35rem 0;color:var(--muted)}
+.guide-layout{display:grid;grid-template-columns:minmax(14rem,18rem) minmax(0,1fr);align-items:start;gap:clamp(1rem,3vw,2.4rem)}
+.guide-menu{position:sticky;top:.75rem;max-height:calc(100vh - 1.5rem);overflow:auto;padding:1rem 1.1rem;background:white;border:1px solid var(--line);border-radius:var(--radius)}
+.guide-menu label,.guide-menu h2{display:block;color:var(--navy);font-size:1rem;font-weight:700}.guide-menu input{display:block;width:100%;margin:.5rem 0;padding:.6rem;border:1px solid #8796ad;border-radius:6px}
+.guide-menu nav a{display:block;padding:.36rem .3rem;text-decoration:none}.guide-menu nav a:hover,.guide-menu nav a:focus-visible{text-decoration:underline}
+.guide-section{scroll-margin:1rem;background:#fff;margin:0 0 1.3rem;padding:clamp(1rem,3vw,2rem);border:1px solid var(--line);border-radius:var(--radius);overflow-wrap:anywhere;line-height:1.65}
+.guide-section h2{margin:0 0 1rem;color:var(--navy);font-size:1.5rem;line-height:1.2}.guide-section h3{margin:1.3rem 0 .4rem}.guide-section p{margin:.65rem 0}.guide-section li+li{margin-top:.45rem}.guide-section ol,.guide-section ul{padding-left:1.5rem}
+.guide-section dt{font-weight:700;margin-top:.7rem}.guide-section dd{margin-left:0}.guide-section pre{font-size:.92rem;padding:1rem;background:#f1f5fb;border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere}
+.guide-section .example{padding:.75rem 1rem;background:var(--blue-50);border-left:3px solid var(--blue);margin-top:1.1rem}.example strong{display:block;color:var(--navy)}.guide-menu [hidden]{display:none}
+@media(max-width:720px){.guide-layout{grid-template-columns:minmax(0,1fr)}.guide-menu{position:static;max-height:none}.guide-menu nav{columns:2;column-gap:1rem}.guide-menu nav h2{column-span:all}.guide-menu nav a{break-inside:avoid}.guide-head{padding:.8rem 0 1.1rem}}
+@media print{.guide-top,.guide-menu,.skip,#guide-empty{display:none!important}.guide-shell{max-width:none;padding:0}.guide-layout{display:block}.guide-section,.guide-section[hidden]{display:block;border:0;padding:0;margin:1.5rem 0;background:white}.guide-section h2,.guide-section h3{break-after:avoid}.guide-section pre{white-space:pre-wrap}.guide-page{background:white}}

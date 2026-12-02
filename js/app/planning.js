@@ -47,7 +47,7 @@
     var weekHint=h('p',{class:'week-hint','aria-live':'polite'}), ref=h('input',{type:'date',value:D.addDays(state.ref,3)}), lead=h('input',{type:'number',min:0,max:365,step:1,value:p.settings.announceDays===undefined?7:p.settings.announceDays}), last=h('input',{type:'number',min:1,max:31,step:1,value:p.settings.lastDays||7});
     lead.disabled = last.disabled = !App.isAdmin();
     var query=h('input',{type:'search',placeholder:'Rechercher une activité…',value:state.query});
-    var all=p.items.filter(function(it){return it.type==='activity';});
+    var all=p.items.filter(function(it){return it.type==='activity' && !C.model.isRecoveryItem(it);});
     var commissions=Array.from(new Set(all.map(function(it){return commission(p,it);}))).sort(function(a,b){return a.localeCompare(b,'fr');});
     var cs=ui.selectEl([{id:'',label:'Toutes les commissions'}].concat(commissions.map(function(c){return {id:c,label:c};})),state.commission);
     var filters=[['all','Tous les statuts'],['eligible','Dans ce MEL'],['waiting','Programmées'],['preview','À annoncer'],['open','Inscriptions en cours'],['last','Dernière chance'],['closed','Closes'],['incomplete','À compléter'],['hidden','Masquées'],['full','Complètes'],['cancelled','Annulées'],['expired','Passées'],['archived','Archivées']];
@@ -57,7 +57,7 @@
     el.appendChild(h('section',{class:'card'},h('div',{class:'planning-filter-grid'},ui.field('Recherche',query),ui.field('Commission',cs),ui.field('Statut à la date choisie',st)),table));
     function draw(){
       weekHint.textContent=D.weekLabel(D.addDays(state.ref,3));
-      all=p.items.filter(function(it){return it.type==='activity';});
+      all=p.items.filter(function(it){return it.type==='activity' && !C.model.isRecoveryItem(it);});
       var entries=all.map(function(it){return {it:it, pub:CO.publication(it,state.ref,p.settings)};});
       ui.clear(stats);[['À diffuser',entries.filter(function(e){return e.pub.include;}).length],['À annoncer',entries.filter(function(e){return e.pub.state==='preview';}).length],['Inscriptions en cours',entries.filter(function(e){return e.pub.state==='open';}).length],['Dernière chance',entries.filter(function(e){return e.pub.state==='last';}).length],['Dates à compléter',entries.filter(function(e){return e.pub.state==='incomplete';}).length]].forEach(function(k){stats.appendChild(h('div',{},h('strong',{},k[1]),h('span',{},k[0])));});
       ui.clear(table);var t=h('table',{class:'planning-table'},h('thead',{},h('tr',{},['Activité / commission','Dates activité','Ouverture','Clôture','Diffusion à partir du','Statut au '+date(state.ref),'Actions'].map(function(v){return h('th',{scope:'col'},v);})))),body=h('tbody',{});

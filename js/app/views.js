@@ -23,7 +23,7 @@
     title: 'Tableau de bord',
     render: function (el) {
       var p = App.p(), issue = App.activeIssue(), ref = issue ? issue.refDate : App.defaultRefDate();
-      var live = p.items.filter(function (it) { return !it.archived; });
+      var live = p.items.filter(function (it) { return !it.archived && !C.model.isRecoveryItem(it); });
       var cls = {}; live.forEach(function (it) { cls[it.id] = C.compose.classify(it, ref, p.settings, App.activeIssue()); });
       var last = live.filter(function (it) { return cls[it.id].rubric === 'last'; }).sort(C.compose.byDeadline);
       var news = live.filter(function (it) { return cls[it.id].isNew && !cls[it.id].expired && ['full', 'closed', 'cancelled'].indexOf(cls[it.id].rubric) < 0; });
@@ -71,6 +71,8 @@
         if (cover) heroThumb.appendChild(ui.slideFrame(C.templates.renderPage(cover, p, issue)[0], { checkOverflow: false }).frame);
       }
       el.appendChild(h('div', { class: 'card hero', style: { marginBottom: '14px' } }, heroBody, heroThumb));
+
+      el.appendChild(App.fridayPanel());
 
       // Parcours court, lisible même pour un bénévole découvrant le logiciel.
       el.appendChild(h('div', { class: 'workflow', 'aria-label': 'Les trois étapes de préparation du MEL' },
@@ -164,6 +166,7 @@
         items.forEach(function (it) { list.appendChild(card(it)); });
       }
       function card(it) {
+        var recovery = C.model.isRecoveryItem(it);
         var cls = C.compose.classify(it, ref, p.settings, App.activeIssue());
         var thumb = h('div', { class: 'thumb', role: 'link', tabindex: '0', 'aria-label': 'Ouvrir ' + it.title, onclick: function () { App.go('#/fiche/' + it.id); }, onkeydown: function (e) { if (e.key === 'Enter') App.go('#/fiche/' + it.id); } });
         thumb.appendChild(ui.slideFrame(itemSlides(it)[0], { lazy: true, checkOverflow: false }).frame);
@@ -174,10 +177,10 @@
             h('h3', {}, it.title || 'Sans titre'),
             h('div', { class: 'meta' }, [it.commission || ui.typeLabel(it.type), dates, it.regEnd ? 'inscriptions jusqu’au ' + D.fmtShort(it.regEnd, true) : ''].filter(Boolean).join(' · '))),
           h('div', { class: 'actions' },
-            h('a', { class: 'btn small primary', href: '#/fiche/' + it.id }, App.canEditItem(it) ? 'Modifier' : 'Consulter'),
-            App.canCompose() && h('button', { class: 'btn small', type: 'button', onclick: function () { App.addToIssue(it); } }, '+ MEL'),
-            App.canEditItem(it) && h('button', { class: 'btn small', type: 'button', onclick: function () { var copy = App.duplicateItem(it); App.go('#/fiche/' + copy.id); } }, 'Dupliquer'),
-            App.canEditItem(it) && h('button', { class: 'btn small', type: 'button', onclick: function () { if (it.autoArchived) { App.go('#/fiche/' + it.id); return; } it.archived = !it.archived; it.updatedAt = new Date().toISOString(); App.save('items'); draw(); ui.toast(it.archived ? 'Fiche archivée (réutilisable à tout moment).' : 'Fiche réactivée.'); } }, it.autoArchived ? 'Reprogrammer' : it.archived ? 'Désarchiver' : 'Archiver'),
+            h('a', { class: 'btn small primary', href: '#/fiche/' + it.id }, recovery ? 'Comparer' : App.canEditItem(it) ? 'Modifier' : 'Consulter'),
+            !recovery && App.canCompose() && h('button', { class: 'btn small', type: 'button', onclick: function () { App.addToIssue(it); } }, '+ MEL'),
+            !recovery && App.canEditItem(it) && h('button', { class: 'btn small', type: 'button', onclick: function () { var copy = App.duplicateItem(it); App.go('#/fiche/' + copy.id); } }, 'Dupliquer'),
+            !recovery && App.canEditItem(it) && h('button', { class: 'btn small', type: 'button', onclick: function () { if (it.autoArchived) { App.go('#/fiche/' + it.id); return; } it.archived = !it.archived; it.updatedAt = new Date().toISOString(); App.save('items'); draw(); ui.toast(it.archived ? 'Fiche archivée (réutilisable à tout moment).' : 'Fiche réactivée.'); } }, it.autoArchived ? 'Reprogrammer' : it.archived ? 'Désarchiver' : 'Archiver'),
             App.isAdmin() && h('button', { class: 'btn small danger', type: 'button', onclick: function () { App.deleteItem(it).then(function (ok) { if (ok) draw(); }); } }, 'Supprimer')));
         return c;
       }
@@ -206,6 +209,7 @@
     });
   };
   App.addToIssue = function (it) {
+    if (C.model.isRecoveryItem(it)) return ui.toast('Comparez cette copie avec la fiche d’origine avant de l’utiliser dans un MEL.');
     if (!App.canCompose()) return;
     var issue = App.ensureIssue();
     if (C.compose.isFrozen(issue)) { ui.toast('Le MEL semaine ' + issue.week + ' est publié (figé) : créez la semaine suivante ou rouvrez-le en brouillon.', 'error', 7000); return; }

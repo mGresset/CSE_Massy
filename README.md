@@ -1,13 +1,13 @@
 # CSE Studio V13
 
-**Application de création et de diffusion des activités du CSE — version 13.0.0.**
+**Application de création et de diffusion des activités du CSE — version 13.1.0.**
 
 CSE Studio permet de centraliser les fiches des commissions, d'importer les activités du PowerPoint « Vie du CSE », de préparer les communications en fonction des dates d'inscription et de composer des MEL hebdomadaires modifiables. L'export est un fichier PowerPoint `.pptx`, importable dans Canva. L'identité graphique de Thales LAS Massy est fournie par défaut et personnalisable.
 
 - [Site GitHub Pages](https://mgresset.github.io/CSE_Massy/)
 - [Compositeur du MEL](https://mgresset.github.io/CSE_Massy/mel.html)
 - [Mode de démonstration fictif](https://mgresset.github.io/CSE_Massy/?demo=1)
-- [Guide V13 et activation des comptes](MISE_A_JOUR_V13.md) · [Guide du planning V12](MISE_A_JOUR_V12.md) · [Historique des versions](CHANGELOG.md)
+- [Guide d’utilisation intégré](guide.html) · [Guide V13 et activation des comptes](MISE_A_JOUR_V13.md) · [Guide du planning V12](MISE_A_JOUR_V12.md) · [Historique des versions](CHANGELOG.md)
 
 ## Le circuit de travail des bénévoles
 
@@ -33,7 +33,7 @@ CSE Studio permet de centraliser les fiches des commissions, d'importer les acti
 | Composer le MEL | Organisation des pages, retouches propres à la semaine, aperçu, contrôle final, export |
 | Modèles | Mises en page des fiches et du MEL |
 | Paramètres | Identité, bandeau, couleurs, libellés, tarifs, catégories, seuils et partage facultatif |
-| Espace partagé | Connexion par e-mail, synchronisation, comptes et droits par commission |
+| Espace partagé | Connexion par e-mail, synchronisation automatique ou manuelle, comptes et droits par commission |
 | Sauvegardes et exports | Sauvegarde JSON avec photos, restauration et remise à zéro |
 
 ## Planning et règles de diffusion

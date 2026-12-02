@@ -43,7 +43,7 @@
     var d = D(), s = settings || {};
     var lastDays = s.lastDays === undefined ? 7 : Math.max(0, Number(s.lastDays) || 0), newDays = s.newDays === undefined ? 7 : s.newDays;
     var r = { rubric: 'ongoing', isNew: false, isLast: false, open: false, closed: false, expired: false, soon: false, daysLeft: null, regLabel: '' };
-    if (item.archived) { r.rubric = 'archived'; return r; }
+    if (item.archived || M().isRecoveryItem(item)) { r.rubric = 'archived'; return r; }
     var created = createdDay(item);
     var age = created ? d.diffDays(ref, created) : null;
     r.isNew = item.editorial === 'new' || (item.editorial === 'auto' && newDays > 0 && age !== null && age >= 0 && age < newDays);
@@ -100,7 +100,7 @@
   function publication(item, ref, settings) {
     var d = D(), s = settings || {}, mode = item.melPublishMode || 'auto';
     function result(state, label, include, from) { return { state: state, label: label, include: include, from: from || '' }; }
-    if (item.archived) return result('archived', 'Archivée', false);
+    if (item.archived || M().isRecoveryItem(item)) return result('archived', 'Archivée', false);
     if (item.regStatus === 'cancelled') return result('cancelled', 'Annulée', false);
     if (mode === 'hidden') return result('hidden', 'Masquée du MEL', false);
     if ((item.dateEnd || item.dateStart) && (item.dateEnd || item.dateStart) < ref) return result('expired', 'Activité passée', false);
@@ -173,7 +173,7 @@
     if (o.auto === false) return (o.rows || []).filter(function (r) { return r.title; }).slice().sort(function (a, b) { return String(a.date || '9999').localeCompare(String(b.date || '9999')); });
     var ref = issue.refDate;
     return project.items.filter(function (it) {
-      if (it.archived || it.type !== 'activity' || !it.dateStart) return false;
+      if (it.archived || M().isRecoveryItem(it) || it.type !== 'activity' || !it.dateStart) return false;
       if (o.categoryId && it.categoryId !== o.categoryId) return false;
       if (D().diffDays(it.dateStart, ref) < 0) return false;
       if (o.from && it.dateStart < o.from) return false;
@@ -289,7 +289,7 @@
   function autoCompose(project, issue, opts) {
     opts = Object.assign({ upcoming: true }, opts || {});
     var M_ = M(), ref = issue.refDate, s = project.settings;
-    var live = project.items.filter(function (it) { return !it.archived; });
+    var live = project.items.filter(function (it) { return !it.archived && !M().isRecoveryItem(it); });
     var cls = {};
     live.forEach(function (it) { cls[it.id] = classify(it, ref, s, issue); });
     var pages = [M_.blankPage('cover')];

@@ -6,7 +6,7 @@
   App.views.shared = {
     title: 'Espace partagé',
     render: function (el) {
-      el.appendChild(h('div', { class: 'page-head' }, h('h1', {}, 'Espace partagé')));
+      el.appendChild(h('div', { class: 'page-head' }, h('h1', {}, 'Espace partagé'), h('a', {class:'btn',href:'guide.html'+(C.store.isVolatile() ? '?demo=1' : '')+'#supabase'}, 'Guide du partage et de Supabase')));
       if (C.store.isVolatile()) {
         el.appendChild(h('p', { class: 'card' }, 'La démonstration utilise des données fictives. Ouvrez l’application normale pour vous connecter.'));
         return;
@@ -21,6 +21,7 @@
       var a = App.access();
       el.appendChild(h('div', { class: 'page-head' }, h('div', {}, h('h1', {}, 'Votre espace CSE'),
         h('p', { class: 'lead' }, a.commissions && a.commissions.length ? 'Vos commissions · ' + a.commissions.join(', ') : 'Consultez les fiches et les MEL de toutes les commissions.'))));
+      el.appendChild(App.fridayPanel());
       var links = [
         ['#/bibliotheque', 'Bibliothèque', App.canCreate() ? 'Rédiger vos fiches et consulter les autres commissions.' : 'Consulter les fiches des commissions.'],
         ['#/mels', 'Mes MEL', 'Lire les numéros et leurs diapositives.'],
@@ -34,11 +35,12 @@
   App.readItem = function (el, it) {
     var review = App.access().role === 'reviewer' && it.cloud && it.cloud.id;
     el.appendChild(h('div', { class: 'page-head' }, h('div', {}, h('a', { href: '#/bibliotheque' }, '← Bibliothèque'),
-      h('h1', {}, it.title || 'Fiche'), h('p', { class: 'lead' }, [it.commission, 'Lecture seule'].filter(Boolean).join(' · ')))));
+      h('h1', {}, it.title || 'Fiche'), App.cloud.itemBadge(it), h('p', { class: 'lead' }, [it.commission, 'Lecture seule'].filter(Boolean).join(' · ')))));
+    App.sourceConflicts(el, it);
     if (review) {
       var select = ui.selectEl([{ id: 'draft', label: 'Brouillon' }, { id: 'review', label: 'À relire' }, { id: 'approved', label: 'Validée pour diffusion' }], it.editorialStatus);
       select.addEventListener('change', function () { it.editorialStatus = select.value; App.save('items'); });
-      el.appendChild(ui.field('Validation éditoriale', select, { help: 'Synchronisez votre décision depuis l’espace partagé.' }));
+      el.appendChild(ui.field('Validation éditoriale', select, { help: 'Votre décision sera partagée à la prochaine synchronisation.' }));
     }
     C.templates.renderItem(it, App.p(), { refDate: App.refDate(), issue: App.activeIssue() }).forEach(function (slide) {
       el.appendChild(ui.slideFrame(slide, { lazy: true }).frame);
@@ -95,7 +97,6 @@
         } }]
       }).then(async function (ok) {
         if (!ok) return;
-        if (App.access().busy) throw Error('Attendez la fin de la synchronisation.');
         await App.cloud.resetData(shared);
         App.go('#/tableau-de-bord');
         ui.toast(shared ? 'L’espace partagé et cet appareil ont été vidés.' : 'Cet appareil est prêt pour un nouveau départ.', 'ok');
@@ -103,7 +104,7 @@
     }
     return h('section', { class: 'card reset-panel' }, h('h2', {}, 'Repartir de zéro'),
       h('p', { class: 'small muted' }, 'Effacez la bibliothèque, les MEL, les photos et les sauvegardes internes. Cette opération est définitive.'),
-      h('div', { class: 'btn-group' }, h('button', { class: 'btn danger', type: 'button', disabled: C.store.isVolatile() || a.busy, onclick: function () { reset(false); } }, 'Effacer cet appareil'),
-        a.role === 'admin' && h('button', { class: 'btn danger', type: 'button', disabled: a.busy, onclick: function () { reset(true); } }, 'Effacer aussi l’espace partagé')));
+      h('div', { class: 'btn-group' }, h('button', { class: 'btn danger', type: 'button', 'data-sync-action': !C.store.isVolatile(), disabled: C.store.isVolatile() || a.busy, onclick: function () { reset(false); } }, 'Effacer cet appareil'),
+        a.role === 'admin' && h('button', { class: 'btn danger', type: 'button', 'data-sync-action': '', disabled: a.busy, onclick: function () { reset(true); } }, 'Effacer aussi l’espace partagé')));
   };
 })(window);

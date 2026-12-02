@@ -153,5 +153,81 @@ function addPage(i) { i.pages.push(M.blankPage('news')); }
     assert.equal(P2.cloud.settingsBackups[0].settings.orgName, 'Bureau B');
     assert.ok(M.normalizeProject(JSON.parse(JSON.stringify(P2))).cloud.settingsBackups.length);
   });
+
+  const active = M.blankProject();
+  active.items = [item('Saisie en cours')];
+  const delayed = await S.syncItems(active, srv.api, { ...options, canPull: () => false });
+  test('une réception différée laisse le champ intact et ne crée pas de doublon', () => {
+    assert.ok(delayed.deferred);
+    assert.equal(active.items[0].title, 'Saisie en cours');
+    assert.equal(srv.db.items.length, 1);
+  });
+  const resumed = await S.syncItems(active, srv.api, options);
+  test('à la fin de la saisie, les deux versions sont conservées', () => {
+    assert.equal(resumed.pulled, 1);
+    assert.equal(resumed.conflicts.length, 1);
+    assert.equal(active.items[0].title, 'Voyage');
+    assert.ok(active.items.some(it => it.title.includes('Saisie en cours')));
+  });
+
+  second.trash = [{ item: second.items.pop() }];
+  const probes = [];
+  const change = await S.remoteChanged(second, path => { probes.push(path); return srv.api(path); });
+  await S.syncItems(second, srv.api, options);
+  test('la vérification silencieuse lit les versions, sans restaurer une fiche mise à la corbeille', () => {
+    assert.equal(change, false);
+    assert.ok(probes.every(path => new URL('https://test' + path).searchParams.get('select') === 'id,version'));
+    assert.equal(second.items.length, 0);
+    assert.equal(second.trash.length, 1);
+  });
+
+  const framed = M.blankProject();
+  photoServer.db.items[0].payload.photoMeta = { [photoRef]: {fit:'contain', alt:'Affiche du musée'} };
+  await S.syncItems(framed,photoServer.api,{...options,intern: async () => photoRef});
+  test('le cadrage de la photo reste associé à la copie reçue pour la comparaison', () => {
+    assert.equal(framed.items[0].photoMeta[photoRef].alt,'Affiche du musée');
+  });
+
+  const concurrent = M.blankProject(), target = server();
+  concurrent.issues = [issue()];
+  await S.syncDocs(concurrent, async (path, opts) => {
+    const response = await target.api(path, opts);
+    if (opts && opts.method === 'POST' && JSON.parse(opts.body).kind === 'issue') concurrent.issues[0].title = 'Saisi pendant le transfert';
+    return response;
+  }, options);
+  const retry = await S.syncDocs(concurrent, target.api, options);
+  test('une modification du MEL pendant sa création est envoyée au passage suivant', () => {
+    assert.equal(retry.pushed, 1);
+    assert.equal(target.db.docs.find(d => d.kind === 'issue').payload.title, 'Saisi pendant le transfert');
+  });
+  const sharing = server(), author = M.blankProject(), colleague = M.blankProject();
+  author.items = [item('Musée')]; author.items[0].regEnd='2027-02-01';
+  await S.syncItems(author,sharing.api,options);
+  await S.syncItems(colleague,sharing.api,options);
+  author.items[0].regEnd='2027-02-07'; author.items[0].location='Paris';
+  await S.syncItems(author,sharing.api,options);
+  colleague.items[0].pricing.fixed='18'; colleague.items[0].location='Massy';
+  await S.syncItems(colleague,sharing.api,options);
+  const localCopy = colleague.items.find(S.isRecovery), source = colleague.items[0];
+  const differences = S.compareItems(source,localCopy);
+  const picks = Object.fromEntries(differences.map(f=>[f.key,f.choice]));
+  test('comparaison en trois versions, choix proposé pour des corrections indépendantes', () => {
+    assert.equal(picks.regEnd,'current'); assert.equal(picks.pricing,'local'); assert.equal(picks.location,'');
+    assert.equal(localCopy.cloud.conflictOf,source.id); assert.ok(source.cloud.confirmedAt);
+    assert.throws(()=>S.mergeItem(source,localCopy,picks));
+  });
+  const result = S.mergeItem(source,localCopy,{...picks,location:'local'});
+  test('le rapprochement conserve la date, le prix et la version partagée de référence', () => {
+    assert.equal(result.regEnd,'2027-02-07'); assert.equal(result.pricing.fixed,'18'); assert.equal(result.location,'Massy');
+    assert.equal(result.id,source.id); assert.equal(result.cloud.version,source.cloud.version);
+    assert.notEqual(S.itemHash(result),result.cloud.hash);
+    assert.ok(!JSON.stringify(S.payloadOf(result)).includes('confirmedAt'));
+    assert.ok(!C.compose.autoCompose(colleague,M.blankIssue('2027-02-01')).some(pg=>pg.itemId===localCopy.id));
+  });
+  const legacy = M.normalizeItem({...source, title:'Ancien titre (version locale en conflit)', cloud:null});
+  test('une ancienne copie sans version commune demande un choix explicite', () => {
+    const diff=S.compareItems(source,legacy).find(f=>f.key==='title');
+    assert.equal(diff.local,'Ancien titre'); assert.equal(diff.choice,'');
+  });
   done('V9.2 — dédoublonnage et conflits conservés localement');
 })().catch(err => { console.error(err); process.exit(1); });
