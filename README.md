@@ -7,13 +7,13 @@ CSE Studio permet de centraliser les fiches des commissions, d'importer les acti
 - [Site GitHub Pages](https://mgresset.github.io/CSE_Massy/)
 - [Compositeur du MEL](https://mgresset.github.io/CSE_Massy/mel.html)
 - [Mode de démonstration fictif](https://mgresset.github.io/CSE_Massy/?demo=1)
-- [Guide d’utilisation intégré](guide.html) · [Guide V13 et activation des comptes](MISE_A_JOUR_V13.md) · [Guide du planning V12](MISE_A_JOUR_V12.md) · [Historique des versions](CHANGELOG.md)
+- [Guide d’utilisation V14.1](guide.html) · [Première installation](guide.html#supabase) · [Comptes et commissions](guide.html#comptes) · [Historique des versions](CHANGELOG.md)
 
 ## Connexion et première installation
 
-Le site d’équipe ouvre sur **Se connecter** avec une adresse e-mail et un mot de passe. **Demander un accès** transmet la demande aux administrateurs. Ils peuvent aussi inviter une personne directement. Le premier administrateur utilise l’adresse désignée dans les secrets du projet puis enregistre un second facteur TOTP.
+Le CSE utilise l’adresse fournie par GitHub Pages et un projet Supabase commun. Le propriétaire crée chaque identifiant dans **Authentication → Users** et l’associe à un rôle dans `public.cse_members`. Les bénévoles se connectent avec leur adresse e-mail habituelle et leur mot de passe. Les administrateurs enregistrent aussi leur application d’authentification.
 
-Le [manuel d’installation](guide.html#supabase) prépare les fichiers de configuration et les migrations pour un projet neuf ou existant. Il décrit les réglages Auth, la fonction `cse-accounts`, le service d’envoi Resend et la reprise automatique des livraisons. Depuis une V14 partagée, appliquez la [migration des comptes](supabase/v14_1_accounts.sql) et le [travail planifié de messagerie](supabase/account_mail_cron.sql) avec l’URL de votre projet. Les membres existants définissent leur mot de passe depuis **Mot de passe oublié / première activation**. Avant migration, sauvegardez les travaux restés sur les anciens postes.
+Le [manuel d’installation](guide.html#supabase) prépare `installer-cse.sql` et `cloud-config.js` pour ce fonctionnement sans domaine personnalisé. Il couvre la première connexion, la [création des comptes des collègues](guide.html#sb-membres) et la [récupération d’accès](guide.html#compte-perdu). Les demandes passent par le canal habituel du CSE. Pour une migration, synchronisez ou sauvegardez d’abord les saisies des anciens postes et conservez le projet et les identifiants existants.
 
 ## Suivi du MEL en V14
 

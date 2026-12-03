@@ -21,8 +21,12 @@
   input.addEventListener('input', search);
   document.getElementById('guide-clear').addEventListener('click', function () { input.value = ''; search(); input.focus(); });
   window.addEventListener('hashchange', function () {
-    var chapter = document.getElementById(location.hash.slice(1));
-    if (chapter && chapter.hidden) { input.value=''; search(); chapter.scrollIntoView(); }
+    var target = document.getElementById(location.hash.slice(1));
+    if (target && target.closest('.guide-section[hidden]')) {
+      input.value = '';
+      search();
+      target.scrollIntoView();
+    }
   });
   var back = new URLSearchParams(location.search).has('demo') ? 'index.html?demo=1' : 'index.html';
   document.querySelector('.guide-top .brand').href = back;

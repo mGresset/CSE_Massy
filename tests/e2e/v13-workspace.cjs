@@ -14,13 +14,24 @@ module.exports = async function checkV13({ send, evaluate, base, check, shot }) 
     throw Error('Écran attendu : ' + expr + ' · ' + JSON.stringify(state));
   }
   await send('Page.navigate', {url:new URL('guide.html#supabase',url).href});
-  await ready("document.readyState==='complete' && document.querySelector('#supabase pre') && document.querySelector('#guide-search')");
-  check('Guide intégré · sommaire, SQL et exemples de configuration', await evaluate("return document.querySelectorAll('.guide-section').length>=12 && [...document.querySelectorAll('#supabase a')].filter(a=>a.href.endsWith('.sql')).length>=3 && document.querySelector('#install-site') && document.querySelector('#supabase').textContent.includes('CSE_FIRST_ADMIN_EMAIL')"));
+  await ready("document.readyState==='complete' && document.querySelector('#install-site') && document.querySelector('#guide-search')");
+  check('Guide intégré · accès manuel et étapes d’installation', await evaluate(`
+    const steps = [...document.querySelectorAll('#supabase nav a')];
+    return steps.length === 8 && steps.every(link => document.getElementById(link.hash.slice(1))) &&
+      document.querySelector('#sb-sans-domaine') && document.querySelector('#sb-membres') &&
+      document.querySelector('#compte-perdu') && document.querySelectorAll('#supabase a[href$=".sql"]').length === 5;
+  `));
   await evaluate("const f=document.querySelector('#install-site'); f.elements.project.value='https://cse-test.supabase.co'; f.elements.publicKey.value='sb_publishable_fictif'; f.elements.version.value='4'; f.requestSubmit()");
   await ready("document.querySelectorAll('#install-result a').length===2");
-  check('14.1 · assistant d’installation pour un projet V14',await evaluate("const [cfg,sql]=await Promise.all([...document.querySelectorAll('#install-result a')].map(async a=>(await fetch(a.href)).text())); return cfg.includes('CSE_CLOUD_CONFIG') && cfg.includes('sb_publishable_fictif') && sql.includes('cse15_start') && sql.includes('https://cse-test.supabase.co/functions/v1/cse-accounts') && !sql.includes('create table if not exists public.cse_activities')"));
+  check('14.1 · installation manuelle sur un projet V14', await evaluate(`
+    const [cfg,sql] = await Promise.all([...document.querySelectorAll('#install-result a')].map(async a => (await fetch(a.href)).text()));
+    return cfg.includes('CSE_CLOUD_CONFIG') && cfg.includes('sb_publishable_fictif') && cfg.includes('https://cse-test.supabase.co') &&
+      sql.includes('cse15_start') && !sql.includes('cron.schedule') && !sql.includes('create table if not exists public.cse_activities');
+  `));
   await evaluate("const q=document.querySelector('#guide-search'); q.value='reduction commune'; q.dispatchEvent(new Event('input'))");
   check('Guide intégré · recherche insensible aux accents', await evaluate("return !document.querySelector('#prix-visuels').hidden && document.querySelector('#demarrer').hidden"));
+  await evaluate("location.hash='#sb-membres'");
+  await ready("!document.querySelector('#supabase').hidden && !document.querySelector('#guide-search').value");
   await send('Emulation.setDeviceMetricsOverride', {width:320,height:820,deviceScaleFactor:1,mobile:false});
   check('Guide intégré · lecture mobile sans défilement horizontal', await evaluate("return document.documentElement.scrollWidth<=321"));
   await send('Emulation.setDeviceMetricsOverride', {width:1600,height:1000,deviceScaleFactor:1,mobile:false});

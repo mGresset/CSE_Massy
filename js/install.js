@@ -14,7 +14,7 @@
   }
   var fromDisk=location.protocol==='file:';
   document.getElementById('install-local').hidden=!fromDisk;
-  var files=['schema.sql','v9_migration.sql','v13_migration.sql','v14_migration.sql','v14_1_accounts.sql','account_mail_cron.sql'];
+  var files=['schema.sql','v9_migration.sql','v13_migration.sql','v14_migration.sql','v14_1_accounts.sql'];
   form.onsubmit=async function(e){
     e.preventDefault();form.querySelector('button').disabled=true;
     urls.forEach(URL.revokeObjectURL);urls=[];result.replaceChildren();
@@ -31,10 +31,8 @@
         }
         var r=await fetch('supabase/'+file);if(!r.ok)throw Error('Script SQL indisponible.');return r.text();
       }));
-      scripts[scripts.length-1]=scripts[scripts.length-1].replaceAll('PROJECT_URL',origin.origin);
       link('cloud-config.js','window.CSE_CLOUD_CONFIG = '+JSON.stringify({url:origin.origin,key:key},null,2)+';\n','text/javascript');
       link('installer-cse.sql',scripts.join('\n\n'),'text/plain');
-      document.getElementById('deploy-command').textContent='npx supabase functions deploy cse-accounts --project-ref '+origin.hostname.split('.')[0];
       status.textContent='Fichiers prêts pour ce projet. Suivez les étapes ci-dessous.';
     }catch(err){status.textContent=err.message;}
     finally{form.querySelector('button').disabled=false;}
