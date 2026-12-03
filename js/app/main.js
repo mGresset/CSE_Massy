@@ -4,7 +4,7 @@
   var C = root.CSE, ui = C.ui, h = ui.h;
   var App = C.app = C.app || {};
   App.views = App.views || {};
-  App.VERSION = 'V14.1';
+  App.VERSION = 'V15';
   App.updateBrand = function(){var el=document.querySelector('.brand-text small');if(el && App.p().settings)el.textContent=App.p().settings.orgName+' · '+App.p().settings.melTitle;};
   var mainEl = function () { return document.getElementById('main'); };
 

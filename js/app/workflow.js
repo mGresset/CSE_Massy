@@ -10,7 +10,7 @@
   function dateTime(at) { return new Date(at).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Paris'}); }
   function by(row) { return row.author+' · '+dateTime(row.at); }
   function errorText(err) {
-    if (err.status===404 || /schema cache|could not find the function/i.test(err.message)) return 'Le suivi V14 est indisponible. L’administrateur doit appliquer la migration Supabase V14.';
+    if (err.status===404 || /schema cache|could not find the function/i.test(err.message)) return 'Suivi indisponible. Vérifiez les migrations Supabase jusqu’à la V15.';
     return err.message || 'Connexion interrompue. Réessayez.';
   }
   function itemTarget(it) {
@@ -179,6 +179,51 @@
     });
     return pending;
   }
+  App.deliveryComparison=function(issue,sentEdition) {
+    var box=h('div',{role:'status'},'Recherche du dernier envoi…');
+    var node=h('section',{class:'card wf-panel','data-workflow':'comparison'},h('h2',{},'Depuis le dernier MEL envoyé'),box);
+    var refresh=panelLoader(node,box,function(){
+      return shared()?App.cloud.workflowRpc('previous',{target:'issue:'+issue.id}):W.previous(App.p(),issue.id);
+    },function(previous){
+      if(!previous){box.appendChild(h('p',{},'Aucun envoi antérieur consigné pour comparer ce numéro.'));return;}
+      var diff=W.compare(previous,sentEdition || W.edition(App.p(),issue));
+      box.appendChild(h('p',{},'Comparaison avec le MEL de la semaine '+previous.week+' · '+previous.year+', envoyé le '+C.dates.fmtDay(previous.date)+'.'));
+      if(diff.legacy)box.appendChild(h('p',{class:'small muted'},'Cet envoi est antérieur à la V15. Seuls les ajouts et les retraits peuvent être comparés.'));
+      var changed=false;
+      [['added','Fiches ajoutées'],['removed','Fiches retirées'],['prices','Tarifs modifiés'],['changed','Autres modifications de fiche']].forEach(function(pair){
+        var rows=diff[pair[0]];if(!rows.length)return;changed=true;
+        box.appendChild(h('h3',{},pair[1]+' ('+rows.length+')'));
+        box.appendChild(h('ul',{},rows.map(function(r){
+          var item=App.item(r.id), title=r.title || (item && item.title) || 'Ancienne fiche '+r.id;
+          var end=r.regEnd, detail=pair[0]==='prices'?(r.before || 'Aucun tarif')+' → '+(r.after || 'Aucun tarif'):
+            pair[0]==='removed' && end && end<issue.refDate?'Clôture des inscriptions le '+C.dates.fmtDay(end):'';
+          return h('li',{},item?h('a',{href:'#/fiche/'+encodeURIComponent(r.id),onclick:function(){var dialog=node.closest('dialog');if(dialog)dialog.querySelector('.dlg-head button').click();}},title):title,detail && h('div',{class:'small'},detail));
+        })));
+      });
+      if(!changed)box.appendChild(h('p',{},diff.legacy?'Aucun ajout ou retrait de fiche.':'Aucune fiche ajoutée, retirée ou modifiée.'));
+    });
+    node.comparisonReady=refresh();return node;
+  };
+  function fridayChecks(p,issue) {
+    var selected=new Set(W.manifest(p,issue).map(function(r){return r.id;}));
+    var issues=C.compose.audit(p,issue).filter(function(a){return a.level!=='info' && (!a.itemId || selected.has(a.itemId));});
+    var box=h('section',{class:'card wf-panel'},h('h2',{},'Corrections avant diffusion'));
+    if(!issues.length)box.appendChild(h('p',{},'Aucune anomalie de fiche signalée pour ce numéro.'));
+    else box.appendChild(h('ul',{},issues.map(function(a){
+      var pg=issue.pages.find(function(page){return page.id===a.pageId;});
+      var openPage=C.compose.isFrozen(issue) || (App.canCompose() && pg && C.compose.hasOverrides(pg));
+      var route=!openPage && a.itemId && App.item(a.itemId)?'#/fiche/'+encodeURIComponent(a.itemId):'#/mel/'+encodeURIComponent(issue.id);
+      return h('li',{},h('a',{href:route,onclick:function(){if(route.startsWith('#/mel/'))App.composerSelect=a.pageId || '';}},a.msg));
+    })));
+    var view=C.compose.issueView(p,issue);
+    var review=view.project.items.filter(function(it){return selected.has(it.id) && it.editorialStatus!=='approved';});
+    if(review.length)box.appendChild(h('details',{},h('summary',{},'Fiches à relire ('+review.length+')'),
+      h('ul',{},review.map(function(it){return h('li',{},App.item(it.id)?h('a',{href:'#/fiche/'+encodeURIComponent(it.id)},it.title || 'Sans titre'):it.title);}))));
+    if(App.canCompose())box.appendChild(h('div',{class:'btn-group'},
+      btn('Contrôle final',function(){App.finalCheckDialog(issue,function(pg){App.composerSelect=pg;App.go('#/mel/'+encodeURIComponent(issue.id));});}),
+      btn('Exporter le PowerPoint',function(e){App.exportIssue(issue,e.currentTarget);},true)));
+    return box;
+  }
   App.views.issueWorkflow={
     title:'Suivi du numéro',
     render:function (el,args) {
@@ -187,7 +232,12 @@
       var box=h('div',{},h('p',{role:'status'},'Chargement du suivi…')), node=h('section',{'data-workflow':'issue'},box);
       el.appendChild(h('div',{class:'page-head'},h('div',{},h('a',{href:'#/mel/'+encodeURIComponent(id)},'← Ouvrir le MEL'),
         h('h1',{},'Suivi du numéro · semaine '+issue.week+' · '+issue.year),h('p',{class:'lead'},'Envoi prévu le '+C.dates.fmtDay(issue.refDate)),guide('suivi','Guide du suivi et de l’envoi'))));
+      App.syncSchedule(issue);
       el.appendChild(node);
+      el.appendChild(fridayChecks(App.p(),issue));
+      var comparison=h('div',{}), deliveryBox=h('div',{'data-delivery':''});
+      el.appendChild(comparison);el.appendChild(deliveryBox);
+      comparison.appendChild(App.deliveryComparison(issue));
       function current() { return App.p().issues.find(function (i) { return i.id===id; }); }
       function check(state,team) {
         var pending=current() && pendingTeams(App.p(),current(),state);
@@ -232,14 +282,17 @@
           if (App.canCompose() && pending && !pending.size && groups.every(function (g) { return g.available; })) delivery.appendChild(btn('Consigner l’envoi',function () {
             var input=h('input',{type:'date',value:App.today(),max:App.today(),required:true});
             actionDialog('Consigner l’envoi du MEL',h('div',{},ui.field('Date réelle d’envoi',input),
-              h('p',{},'Confirmez que le MEL de la semaine '+issue.week+' a été envoyé aux destinataires. Cette date sera conservée pour ce numéro.'),
+              h('p',{},'Confirmez que le MEL de la semaine '+issue.week+' a été envoyé aux destinataires. Vérifiez que les fiches et tarifs du numéro correspondent au fichier diffusé. Ils seront enregistrés avec cette date.'),
               ready<groups.length && h('p',{class:'alert warn'},(groups.length-ready)+' commission(s) encore à confirmer.')),'Enregistrer l’envoi',async function () {
                 if (!C.dates.isValid(input.value) || input.value>App.today()) throw Error('Choisissez aujourd’hui ou une date passée.');
-                check(state); await write('send',{sent_on:input.value,expected_version:state.version,expected_groups:groups});
+                check(state); await write('send',{sent_on:input.value,expected_version:state.version,expected_groups:groups,edition:W.edition(App.p(),current())});
               },refresh);
           },true));
         }
-        box.appendChild(delivery);
+        if(sent && sent.edition && !comparison.dataset.sent) {
+          ui.clear(comparison);comparison.appendChild(App.deliveryComparison(issue,sent.edition));comparison.dataset.sent='1';
+        }
+        ui.clear(deliveryBox);deliveryBox.appendChild(delivery);
       }); refresh();
     }
   };

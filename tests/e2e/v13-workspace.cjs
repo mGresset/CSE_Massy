@@ -17,16 +17,16 @@ module.exports = async function checkV13({ send, evaluate, base, check, shot }) 
   await ready("document.readyState==='complete' && document.querySelector('#install-site') && document.querySelector('#guide-search')");
   check('Guide intégré · accès manuel et étapes d’installation', await evaluate(`
     const steps = [...document.querySelectorAll('#supabase nav a')];
-    return steps.length === 8 && steps.every(link => document.getElementById(link.hash.slice(1))) &&
+    return steps.length === 9 && steps.every(link => document.getElementById(link.hash.slice(1))) &&
       document.querySelector('#sb-sans-domaine') && document.querySelector('#sb-membres') &&
-      document.querySelector('#compte-perdu') && document.querySelectorAll('#supabase a[href$=".sql"]').length === 5;
+      document.querySelector('#compte-perdu') && document.querySelectorAll('#supabase a[href$=".sql"]').length === 6;
   `));
-  await evaluate("const f=document.querySelector('#install-site'); f.elements.project.value='https://cse-test.supabase.co'; f.elements.publicKey.value='sb_publishable_fictif'; f.elements.version.value='4'; f.requestSubmit()");
+  await evaluate("const f=document.querySelector('#install-site'); f.elements.project.value='https://cse-test.supabase.co'; f.elements.publicKey.value='sb_publishable_fictif'; f.elements.version.value='5'; f.requestSubmit()");
   await ready("document.querySelectorAll('#install-result a').length===2");
-  check('14.1 · installation manuelle sur un projet V14', await evaluate(`
+  check('V15 · migration ciblée sur un projet V14.1', await evaluate(`
     const [cfg,sql] = await Promise.all([...document.querySelectorAll('#install-result a')].map(async a => (await fetch(a.href)).text()));
     return cfg.includes('CSE_CLOUD_CONFIG') && cfg.includes('sb_publishable_fictif') && cfg.includes('https://cse-test.supabase.co') &&
-      sql.includes('cse15_start') && !sql.includes('cron.schedule') && !sql.includes('create table if not exists public.cse_activities');
+      sql.includes('cse15_link_target') && !sql.includes('cse15_start') && !sql.includes('cron.schedule') && !sql.includes('create table if not exists public.cse_activities');
   `));
   await evaluate("const q=document.querySelector('#guide-search'); q.value='reduction commune'; q.dispatchEvent(new Event('input'))");
   check('Guide intégré · recherche insensible aux accents', await evaluate("return !document.querySelector('#prix-visuels').hidden && document.querySelector('#demarrer').hidden"));
@@ -38,7 +38,7 @@ module.exports = async function checkV13({ send, evaluate, base, check, shot }) 
   await send('Page.navigate', { url: url + '#/parametres' });
   await ready("document.querySelector('.auth-card')");
   await evaluate("document.querySelector('.auth-card button').click()");
-  await ready("window.CSE?.app?.p() && !document.querySelector('.auth-card') && document.querySelector('#main h1')");
+  await ready("window.CSE?.app?.p?.() && !document.querySelector('.auth-card') && document.querySelector('#main h1')");
   await evaluate("CSE.app.go('#/parametres')");
   await ready("document.querySelector('#set-regles')");
   const fields = await evaluate(`const controls = [...document.querySelectorAll('#set-regles .cols input')];
@@ -109,7 +109,7 @@ module.exports = async function checkV13({ send, evaluate, base, check, shot }) 
       if (api.down) return Promise.reject(new TypeError('Réseau indisponible'));
       const admin=sessionStorage.getItem('test-role')==='admin';
       const accounts=JSON.parse(sessionStorage.getItem('test-accounts')||'[]');
-      let data=path.endsWith('/user') ? {id:'test-member',email:admin?'admin@example.test':'sports@example.test'} :
+      let data=path.endsWith('/user') ? {id:'test-member',factors:admin?[{id:'one',status:'verified',factor_type:'totp'}]:[],email:admin?'admin@example.test':'sports@example.test'} :
         path.endsWith('cse_members') ? [{role:admin?'admin':'editor',commissions:admin?null:['Sports']}] : null;
       if (path.endsWith('cse_workspace_generation')) data=api.epoch;
       if (path.endsWith('cse_documents')) data=api.doc?[api.doc]:[];
@@ -137,10 +137,12 @@ module.exports = async function checkV13({ send, evaluate, base, check, shot }) 
           data=row?[row]:[];
         }
       }
-      if(path.endsWith('cse15_requests')) data=[];
+      if(path.endsWith('/challenge'))data={id:'challenge'};
+      if(path.endsWith('/factors/one/verify'))data={access_token:'test.'+btoa(JSON.stringify({aal:'aal2'}))+'.test',expires_at:4102444800};
+      if(path.endsWith('cse-access'))data={link:'https://example.test/#activation=fixture&type='+(JSON.parse(options.body).purpose==='create'?'invite':'recovery')};
       if(path.endsWith('cse15_mail_status')) data=0;
       if (path.endsWith('cse_list_accounts')) data=accounts;
-      if (path.endsWith('cse_set_access') || path.endsWith('cse15_decide')) {
+      if (path.endsWith('cse_set_access') || (path.endsWith('cse-access') && JSON.parse(options.body).purpose==='create')) {
         const args=JSON.parse(options.body), next=accounts.filter(a=>a.email!==args.address);
         if (args.member_role) next.push({email:args.address,role:args.member_role,commissions:args.scopes,pending:true});
         sessionStorage.setItem('test-accounts',JSON.stringify(next));
@@ -213,7 +215,7 @@ module.exports = async function checkV13({ send, evaluate, base, check, shot }) 
   await ready("CSE.app.p()?.items.length===0 && document.querySelector('h1')?.textContent==='Votre espace CSE'");
   await evaluate('window.beforeResetReload=true');
   await send('Page.reload', {});
-  await ready("!window.beforeResetReload && window.CSE?.app?.access()?.role==='editor' && document.querySelector('h1')?.textContent==='Votre espace CSE'");
+  await ready("!window.beforeResetReload && window.CSE?.app?.access?.()?.role==='editor' && document.querySelector('h1')?.textContent==='Votre espace CSE'");
   check('V13 · remise à zéro persistante, images et instantanés effacés', await evaluate("return CSE.app.p().issues.length===0 && CSE.images.usage().count===0 && !CSE.store.canUndo() && !CSE.store.snapshots().length && CSE.app.access().role==='editor'"));
   await evaluate("sessionStorage.setItem('test-role','admin'); sessionStorage.setItem('cse-studio-massy:v9:cloud-session',JSON.stringify({access_token:'test.'+btoa(JSON.stringify({aal:'aal2'}))+'.test',expires_at:4102444800}));");
   await send('Page.navigate', {url: url + '?verification=admin#/espace-partage'});
@@ -221,7 +223,17 @@ module.exports = async function checkV13({ send, evaluate, base, check, shot }) 
   await evaluate(`document.querySelector('.accounts-panel button').click();
     const d=document.querySelector('dialog'); d.querySelector('[type=email]').value='benevole@example.test';
     d.querySelector('textarea').value='Sports\\nCulture'; d.querySelector('.dlg-foot .primary').click();`);
+  await ready("document.querySelector('dialog input[autocomplete=one-time-code]')");
+  await evaluate("const d=document.querySelector('dialog');d.querySelector('input').value='123456';d.querySelector('.dlg-body button').click()");
+  await ready("document.querySelector('dialog input[readonly]')?.value.includes('#activation=')");
+  check('V15 · lien privé présenté après confirmation du second facteur',true);
+  await evaluate("document.querySelector('dialog .dlg-foot button').click()");
   await ready("document.querySelector('.account-row')");
+  await evaluate("[...document.querySelectorAll('.account-row button')].find(b=>b.textContent==='Nouveau lien privé').click()");
+  await ready("document.querySelector('dialog input[autocomplete=one-time-code]')");
+  await evaluate("const d=document.querySelector('dialog');d.querySelector('input').value='123456';d.querySelector('.dlg-body button').click()");
+  await ready("document.querySelector('dialog input[readonly]')?.value.includes('type=recovery')");
+  await evaluate("document.querySelector('dialog .dlg-foot button').click()");
   check('V13 · attribution de deux commissions par l’administrateur', await evaluate("return document.querySelector('.account-row').textContent.includes('Sports, Culture')"));
   await evaluate(`document.querySelector('.account-row button').click(); const d=document.querySelector('dialog');
     const s=d.querySelector('select');s.value='reader';s.dispatchEvent(new Event('change')); d.querySelector('.dlg-foot .primary').click();`);

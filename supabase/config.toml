@@ -12,3 +12,7 @@ verify_enabled = true
 [functions.cse-accounts]
 verify_jwt = false
 
+# Le JWT du membre est vérifié par PostgREST et la RPC exige un TOTP récent.
+[functions.cse-access]
+verify_jwt = false
+

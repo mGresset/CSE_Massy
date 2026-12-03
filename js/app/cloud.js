@@ -68,7 +68,7 @@
     if (!params.has('activation') && !params.has('access_token') && !params.has('error_description')) return false;
     if (config && params.get('activation') && ['invite','recovery'].includes(params.get('type'))) {
       activation={token_hash:params.get('activation'),type:params.get('type')}; authStage='activate';
-    } else notice='Ce lien est ancien ou a expiré. Utilisez « Mot de passe oublié / première activation ».';
+    } else notice='Ce lien est ancien ou a expiré. Contactez l’administrateur pour obtenir un nouveau lien.';
     history.replaceState(null,'',location.pathname+location.search+'#/espace-partage'); return true;
   }
   function publicPost(path,body) {
@@ -81,7 +81,7 @@
     return !config && (!!root.CSE_CLOUD_CONFIG || !!localStorage.getItem(OWNER) ||
       !(localStorage.getItem(LOCAL) || localStorage.getItem(C.store.KEY)));
   }
-  function bootAgain() { location.replace(location.pathname+location.search+'#/tableau-de-bord'); location.reload(); }
+  function bootAgain() { history.replaceState(null,'',location.pathname+location.search+'#/tableau-de-bord'); location.reload(); }
   function requirePassword(enabled) {
     if (enabled) sessionStorage.setItem(PENDING_KEY,config.url);
     else sessionStorage.removeItem(PENDING_KEY);
@@ -98,8 +98,7 @@
     await api('/auth/v1/user',{method:'PUT',body:JSON.stringify({password:password})});
     requirePassword(false); bootAgain();
   }
-  function dispatch() { return api('/functions/v1/cse-accounts',{method:'POST',body:'{"action":"dispatch"}'}); }
-    function rpc(name, args) {
+  function rpc(name, args) {
     return api('/rest/v1/rpc/' + name, { method: 'POST', body: JSON.stringify(args || {}) });
   }
   function whoami() {
@@ -169,12 +168,13 @@
     }
     return api('/auth/v1/factors',{method:'POST',body:JSON.stringify({factor_type:'totp',friendly_name:'CSE Studio '+new Date().toISOString()})});
   }
-  async function verifyFactor(id,code) {
+  async function confirmFactor(id,code) {
     var path='/auth/v1/factors/'+encodeURIComponent(id);
     var challenge=await api(path+'/challenge',{method:'POST',body:'{}'});
     var data=await api(path+'/verify',{method:'POST',body:JSON.stringify({challenge_id:challenge.id,code:code})});
-    setSession(data); bootAgain();
+    setSession(data);
   }
+  async function verifyFactor(id,code) { await confirmFactor(id,code); bootAgain(); }
   function embed(ref) { return C.images.url(ref); }
   function intern(dataUrl) { return C.images.put(dataUrl); }
   async function activityId(localId) {
@@ -348,8 +348,36 @@
     var panel = h('section', { class: 'accounts-panel' }, h('h3', {}, 'Comptes et commissions'));
     var list = h('div', { class: 'account-list', 'aria-live': 'polite' }, 'Chargement des comptes…');
     function failure(e) { ui.toast(e.message, 'error'); }
-    function form(account,request) {
-      var email = h('input', { type: 'email', required: true, value: account ? account.email : request && request.email, disabled: !!(account || request) });
+    async function privateLink(args) {
+      var factors=(user.factors || []).filter(function(f){return f.factor_type==='totp' && f.status==='verified';});
+      if(!factors.length) throw Error('Reconnectez-vous avec votre application d’authentification.');
+      var pick=ui.selectEl(factors.map(function(f){return {id:f.id,label:f.friendly_name || 'Application d’authentification'};}),factors[0].id);
+      var code=h('input',{autofocus:true,inputmode:'numeric',pattern:'[0-9]{6}',maxlength:6,autocomplete:'one-time-code',required:true});
+      var error=h('p',{role:'alert',class:'field-msg warn'}), submit=h('button',{class:'btn primary',type:'button'},'Générer le lien privé');
+      var body=h('div',{},h('p',{},args.address),factors.length>1 && ui.field('Application',pick),ui.field('Nouveau code administrateur à six chiffres',code),error,submit);
+      await ui.dialog({title:'Lien privé du membre',body:body,buttons:[{label:'Fermer',value:false}],onOpen:function(dialog){
+        code.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();submit.click();}});
+        submit.onclick=async function(){
+          if(!code.reportValidity() || submit.disabled)return;
+          submit.disabled=true;error.textContent='';
+          try{
+            try { await confirmFactor(pick.value,code.value); } catch { throw Error('Vérification impossible. Saisissez le prochain code de votre application.'); }
+            if(!dialog.open)return;
+            var result=await api('/functions/v1/cse-access',{method:'POST',body:JSON.stringify(args)});
+            if(!result || !result.link)throw Error('Lien indisponible. Vérifiez le déploiement de cse-access.');
+            if(!dialog.open)return;
+            var link=h('input',{type:'text',readonly:true,value:result.link});
+            ui.clear(body);body.appendChild(h('p',{},'Remettez ce lien uniquement à '+args.address+' par un canal privé. Le membre choisira son mot de passe.'));
+            body.appendChild(ui.field('Lien à usage unique',link));body.appendChild(h('button',{class:'btn',type:'button',onclick:async function(){
+              try{await navigator.clipboard.writeText(link.value);ui.toast('Lien copié.','ok');}catch{link.focus();link.select();ui.toast('Copiez le lien sélectionné.');}
+            }},'Copier le lien'));
+          } catch(e){error.textContent=e.message;submit.disabled=false;code.value='';}
+          finally{refreshList();}
+        };
+      }});
+    }
+    function form(account) {
+      var email = h('input', { type: 'email', required: true, value: account ? account.email : '', disabled: !!account });
       var mode = account && account.role === 'editor' ? (account.commissions === null ? 'coordination' : account.commissions.length ? 'editor' : 'reader') : account && account.role;
       var select = ui.selectEl([
         { id: 'editor', label: 'Rédaction par commission' }, { id: 'reader', label: 'Lecture seule' },
@@ -357,7 +385,7 @@
         { id: 'admin', label: 'Administration' }
       ], mode || 'editor');
       var names = h('textarea', { rows: 3, placeholder: 'Voyages\nSports' });
-      names.value = request ? request.commission : (account && account.commissions || []).join('\n');
+      names.value = (account && account.commissions || []).join('\n');
       var choices = Array.from(new Set(App.p().items.map(function (it) { return it.commission; }).filter(Boolean))).sort();
       var field = ui.field('Commissions autorisées', names, { help: 'Un nom par ligne. Reprenez le nom indiqué dans la fiche.' });
       choices.forEach(function (name) {
@@ -370,7 +398,7 @@
       select.addEventListener('change', visibility); visibility();
       var error = h('p', { class: 'field-msg warn', role: 'alert' });
       function scopes() { return names.value.split('\n').map(function (v) { return v.trim(); }).filter(Boolean); }
-      ui.dialog({ title: account ? 'Modifier les droits' : request ? 'Approuver la demande' : 'Inviter un membre',
+      ui.dialog({ title: account ? 'Modifier les droits' : 'Ajouter un membre',
         body: h('div', {}, ui.field('Adresse e-mail', email), ui.field('Accès', select), field, error),
         buttons: [{ label: 'Annuler', value: false }, { label: 'Enregistrer', value: true, kind: 'primary', validate: function () {
           error.textContent = !email.checkValidity() ? 'Saisissez une adresse e-mail valide.' :
@@ -383,32 +411,10 @@
         var args={address:email.value.trim(),member_role:['reader','coordination'].includes(m)?'editor':m,
           scopes:m==='editor'?scopes():m==='reader'?[]:null};
         if (account) return rpc('cse_set_access',args).then(refreshList);
-        return rpc('cse15_decide',Object.assign(args,{request_id:request?request.id:null,decision:'invite'})).then(sendQueued);
+        return privateLink(Object.assign(args,{purpose:'create'}));
       }).catch(failure);
     }
-    var requests=h('div',{class:'account-requests'}), mail=h('p',{class:'small muted',role:'status'});
-    async function sendQueued() {
-      try { await dispatch(); } catch { ui.toast('Décision enregistrée. L’envoi reste en attente.','error'); }
-      return refreshList();
-    }
-    function refreshRequests() {
-      return Promise.all([rpc('cse15_requests'),rpc('cse15_mail_status')]).then(function (parts) {
-        ui.clear(requests); ui.clear(mail);
-        requests.appendChild(h('h4',{},'Demandes en attente'));
-        if (!parts[0].length) requests.appendChild(h('p',{class:'small muted'},'Aucune demande en attente.'));
-        parts[0].forEach(function (r) {
-          requests.appendChild(h('div',{class:'account-row'},h('div',{class:'grow'},h('strong',{},r.full_name),h('p',{},r.email+' · '+r.commission)),
-            h('button',{class:'btn small',onclick:function(){form(null,r);}},'Examiner'),
-            h('button',{class:'btn small',onclick:async function(){
-              if(await ui.confirm('Refuser la demande',r.full_name+' · '+r.email,'Refuser'))
-                rpc('cse15_decide',{address:r.email,member_role:null,scopes:null,request_id:r.id,decision:'reject'}).then(refreshList).catch(failure);
-            }},'Refuser')));
-        });
-        if(parts[1]) mail.appendChild(h('span',{},parts[1]+' e-mail(s) en attente. ',h('button',{class:'btn small',onclick:sendQueued},'Relancer la livraison')));
-      }).catch(function(){requests.textContent='Demandes indisponibles. Vérifiez la migration des comptes.';});
-    }
     function refreshList() {
-      refreshRequests();
       return rpc('cse_list_accounts').then(function (accounts) {
         ui.clear(list);
         accounts.forEach(function (account) {
@@ -417,6 +423,7 @@
             h('div', { class: 'small muted' }, roleLabel(account.role, account.commissions) + (account.pending ? ' · première connexion attendue' : ''))),
             own ? 'Votre compte' : h('div', { class: 'btn-group' },
               h('button', { type: 'button', class: 'btn small', onclick: function () { form(account); } }, 'Modifier'),
+              h('button',{type:'button',class:'btn small',onclick:function(){privateLink({address:account.email,purpose:'recover'}).catch(failure);}},'Nouveau lien privé'),
               h('button', { type: 'button', class: 'btn small danger', onclick: function () {
                 ui.confirm('Retirer cet accès ?', account.email + ' perdra l’accès à l’espace partagé.', 'Retirer', true).then(function (ok) {
                   if (ok) return rpc('cse_set_access', { address: account.email, member_role: null, scopes: null }).then(refreshList);
@@ -425,9 +432,16 @@
         });
       }, function (e) { list.textContent = 'Liste indisponible. ' + e.message; });
     }
-    panel.appendChild(h('p', { class: 'small muted' }, 'Invitez une personne ou examinez sa demande. Vous choisissez son rôle et ses commissions.'));
-    panel.appendChild(h('button', { class: 'btn primary', type: 'button', onclick: function () { form(null); } }, 'Inviter un membre'));
-    panel.appendChild(list); panel.appendChild(requests); panel.appendChild(mail); refreshList();
+    panel.appendChild(h('p', { class: 'small muted' }, 'Vérifiez l’identité du membre, choisissez ses droits puis remettez-lui son lien privé.'));
+    panel.appendChild(h('button', { class: 'btn primary', type: 'button', onclick: function () { form(null); } }, 'Ajouter un membre'));
+    panel.appendChild(list);
+    var contact=h('textarea',{rows:2,maxlength:300,placeholder:'Ex. Contactez le secrétariat au bureau du CSE.'});
+    rpc('cse15_contact').then(function(value){if (!contact.value && typeof value==='string')contact.value=value;}).catch(failure);
+    panel.appendChild(ui.field('Contact affiché sur la page de connexion',contact,{help:'Cette consigne est publique. Indiquez un canal professionnel accessible aux nouveaux membres.'}));
+    panel.appendChild(h('button',{class:'btn small',type:'button',onclick:function(){
+      if(!contact.value.trim())return ui.toast('Indiquez le contact à afficher.','error');
+      rpc('cse15_set_contact',{instruction:contact.value.trim()}).then(function(){ui.toast('Contact enregistré.','ok');}).catch(failure);
+    }},'Enregistrer le contact'));refreshList();
     return panel;
   }
   function canShareIssue(r) { return C.cloudSync && C.cloudSync.canWriteIssue(r, commissions); }
@@ -538,8 +552,7 @@
     start:function(){if(role) startAuto();},
     gate:function(){return App.authScreen({configured:!!config, stage:authStage, session:!!session,
       user:user, notice:notice, login:login, activate:activate, choosePassword:choosePassword, enroll:enroll, verifyFactor:verifyFactor,
-      recover:function(email){return publicPost('/functions/v1/cse-accounts',{action:'recover',email:email});},
-      request:function(data){return publicPost('/functions/v1/cse-accounts',Object.assign({action:'request'},data));},
+      contact:function(){return publicPost('/rest/v1/rpc/cse15_contact',{});},
       logout:logout, local: !config && !root.CSE_CLOUD_CONFIG && !localStorage.getItem(OWNER) ? function(){localStorage.setItem(LOCAL,'1');bootAgain();}:null});},
     resetData: async function (shared) {
       if (flight) await flight.catch(function () { /* La remise à zéro permet aussi de récupérer après un ancien partage. */ });
@@ -558,7 +571,7 @@
     workflowRpc: function (name,args,write) {
       if (!role || resetRequired) return Promise.reject(Error('Connectez-vous et synchronisez cet appareil.'));
       if (write) args = Object.assign({},args,{epoch:App.p().cloud && App.p().cloud.generation || 0});
-      return rpc('cse14_'+name,args);
+      return rpc((['previous','send'].includes(name)?'cse15_':'cse14_')+name,args);
     },
     settingsPanel: settingsPanel,
     sync: syncNow,

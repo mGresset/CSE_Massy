@@ -27,7 +27,15 @@ test('aucun secret dans le dépôt', () => {
     for (const re of patterns) assert.ok(!re.test(t), 'motif sensible dans ' + rel(f) + ' : ' + re);
   }
   const cfg = fs.readFileSync(path.join(ROOT, 'js/cloud-config.js'), 'utf8');
-  assert.ok(!/^\s*window\.CSE_CLOUD_CONFIG\s*=/m.test(cfg.replace(/\/\*[\s\S]*?\*\//g, '')), 'configuration Supabase non renseignée par défaut');
+  const context = {window:{}};
+  require('node:vm').runInNewContext(cfg, context, {timeout:100});
+  const published = context.window.CSE_CLOUD_CONFIG;
+  if (published) {
+    assert.deepEqual(Object.keys(published).sort(), ['key','url']);
+    assert.ok(/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(published.url), 'URL publique de projet attendue');
+    assert.ok(/^sb_publishable_[A-Za-z0-9_-]+$/.test(published.key) ||
+      JSON.parse(Buffer.from(published.key.split('.')[1] || '', 'base64url')).role === 'anon', 'Seule une clé publique est autorisée');
+  }
 });
 // Empreintes SHA-256 (16 premiers caractères) de noms et domaines présents dans le MEL original.
 const FORBIDDEN = ['20afd97c4f7d9e0b', '57e802ce0d390286', '32164280165387d7', 'c17323fc0b1bab00', 'f97e60f560a2b7b7', '9dd6be8bfb76749c', '426020c254207ef8', '3c9d14b94696216d',

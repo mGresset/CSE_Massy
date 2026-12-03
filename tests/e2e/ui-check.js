@@ -16,6 +16,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 const server = http.createServer((req, res) => {
   const u = decodeURIComponent(req.url.split('?')[0]);
   if (!u.startsWith('/CSE_Massy/')) { res.writeHead(404); return res.end(); }
+  if (u === '/CSE_Massy/js/cloud-config.js') { res.writeHead(200, {'Content-Type':'text/javascript'}); return res.end('/* Configuration de test. */'); }
   const f = path.join(ROOT, u.slice('/CSE_Massy/'.length) || 'index.html');
   if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end(); }
   res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream' });

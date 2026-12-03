@@ -86,6 +86,17 @@ module.exports=async function ({db,login,scalar,admin,editor,viewer}) {
   await db.query('update cse_activities set title=$1 where id=$2',['Changement après publication',uuid]);
   const afterFreeze=await issueState();
   assert.ok(afterFreeze.groups[0].ready); assert.equal(afterFreeze.sources[0].cloudId,uuid);
+  const record=rows=>db.query("select cse15_send($1,0,'2020-12-11',$2,$3,$4)",[target,afterFreeze.version,JSON.stringify(afterFreeze.groups),JSON.stringify(rows)]);
+  await assert.rejects(record([]),/fiches ont changé/);
+  assert.equal((await issueState()).sent,null);
+  const edition=C.workflow.edition(p,frozen);
+  await record(edition);await record([]);
+  const previous=id=>scalar('select cse15_previous($1)',[id]);
+  assert.deepEqual((await previous('issue:prochain')).edition,edition);
+  assert.equal((await previous(target)).issue,issue);
+  await db.query('delete from cse_documents where id=$1',[target]);
+  assert.equal((await previous('issue:prochain')).issue,target);
+  console.log('V15 PostgreSQL · comparaison, envoi atomique, nouvelle tentative et conservation du dernier envoi vérifiés.');
   console.log('V14 PostgreSQL · droits, discussions, historique, confirmations, concurrence et envoi vérifiés.');
 };
 

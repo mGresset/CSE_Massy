@@ -24,7 +24,7 @@
       App.save('items');draw();ui.toast('Planning enregistré. Le prochain MEL sera recalculé.','ok');
     });
   }
-  function generate(p,ref){
+  function generate(p,ref,follow){
     if(!D.isValid(ref))return;
     var same=p.issues.filter(function(i){return i.refDate===ref && !CO.isFrozen(i) && i.status!=='archived';});
     var previous=p.issues.filter(function(i){return i.refDate<ref;}).sort(function(a,b){return b.refDate.localeCompare(a.refDate);});
@@ -38,9 +38,10 @@
         if(val.indexOf('update:')===0){is=p.issues.find(function(i){return i.id===val.slice(7);});if(!is||CO.isFrozen(is))return;is.scheduleEnabled=true;is.status='draft';is.pages=CO.refreshScheduled(p,is);}
         else if(val.indexOf('copy:')===0){source=p.issues.find(function(i){return i.id===val.slice(5);});if(!source)return;is=CO.duplicateIssue(p,source,ref,{scheduleEnabled:true,weekDate:D.addDays(ref,3)}).issue;p.issues.push(is);}
         else {is=C.model.weeklyIssue(D.addDays(ref,3));is.numbering=!!p.settings.numbering;is.scheduleEnabled=true;is.pages=CO.autoCompose(p,is);p.issues.push(is);}
-        p.activeIssueId=is.id;App.save('issues');App.go('#/mel/'+is.id);
+        p.activeIssueId=is.id;App.save('issues');App.go((follow?'#/suivi/':'#/mel/')+encodeURIComponent(is.id));
       });
   }
+  App.prepareFriday=function(ref){if(App.canCompose())generate(App.p(),ref,true);};
   App.views.activityPlanning={title:'Planning des activités',render:function(el){
     var p=App.p();if(!D.isValid(state.ref))state.ref=App.defaultRefDate();
     el.appendChild(h('div',{class:'page-head'},h('div',{},h('h1',{},'Planning des activités'),h('p',{class:'lead'},'Pilotez les prochaines communications à partir des dates d’inscription. Les activités importées depuis la Vie du CSE apparaissent ici automatiquement.')),h('div',{class:'btn-group'},App.canCreate() && h('a',{class:'btn',href:'#/import-vie-cse'},'Importer PowerPoint'),App.canCreate() && h('a',{class:'btn',href:'#/fiche/nouvelle/activity'},'+ Activité'),App.canCompose() && h('button',{class:'btn primary',type:'button',onclick:function(){generate(p,state.ref);}},'Générer le MEL'))));

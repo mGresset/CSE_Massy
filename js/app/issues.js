@@ -237,14 +237,27 @@
       if (!ids.length) return ui.toast('Aucune page sélectionnée.', 'error');
       App.exportPptx(function (o) { return App.issueEntries(issue, Object.assign({ pageIds: ids }, o)); }, App.melFileName(issue, 'selection'), e.currentTarget);
     } }, '↓ Exporter la sélection');
-    var exportAll = h('button', { class: 'btn primary', type: 'button', onclick: function (e) { App.exportIssue(issue, e.currentTarget); } }, '↓ Exporter tout le MEL');
-    ui.dialog({ title: 'Contrôle final · semaine ' + issue.week, full: true, body: h('div', { class: 'final' }, summary, ul,
+    var exportAll = h('button', { class: 'btn primary', type: 'button', onclick: function (e) { exportFull(issue, e.currentTarget); } }, '↓ Exporter tout le MEL');
+    var comparison=App.deliveryComparison(issue);
+    exportAll.disabled=exportSel.disabled=true;
+    comparison.comparisonReady.then(function(){exportAll.disabled=exportSel.disabled=false;});
+    ui.dialog({ title: 'Contrôle final · semaine ' + issue.week, full: true, body: h('div', { class: 'final' }, summary, comparison, ul,
       h('div', { class: 'row', style: { margin: '10px 0' } }, exportAll, exportSel, h('button', { class: 'btn', type: 'button', onclick: function () { App.print(App.issueEntries(issue).map(function (x) { return x.slide; })); } }, '🖨 PDF'), h('span', { class: 'small muted' }, 'Cochez / décochez les pages pour un export partiel (sans modifier le MEL).')),
       grid) });
   };
 
   /** Export du MEL complet avec contrôle préalable (images, textes tronqués, validations). */
-  App.exportIssue = function (issue, btn) {
-    return App.exportPptx(function (o) { return App.issueEntries(issue, o); }, App.melFileName(issue), btn);
+  App.exportIssue = async function (issue, btn) {
+    App.syncSchedule(issue);
+    var comparison=App.deliveryComparison(issue);
+    var ok=await ui.dialog({title:'Préparer l’export du MEL',body:comparison,onOpen:function(dialog){
+      var proceed=dialog.querySelector('.dlg-foot .primary');proceed.disabled=true;
+      comparison.comparisonReady.then(function(){proceed.disabled=false;});
+    },
+      buttons:[{label:'Annuler',value:false},{label:'Continuer vers le PowerPoint',kind:'primary',value:true}]});
+    if(ok)return exportFull(issue,btn);
   };
+  function exportFull(issue,btn) {
+    return App.exportPptx(function (o) { return App.issueEntries(issue, o); }, App.melFileName(issue), btn);
+  }
 })(window);

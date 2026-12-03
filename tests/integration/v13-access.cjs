@@ -27,7 +27,7 @@ async function main() {
       create function auth.uid() returns uuid language sql stable as $$
         select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid
       $$;
-      create function auth.jwt() returns jsonb language sql stable as $$ select jsonb_build_object('aal',current_setting('test.aal',true)) $$;
+      create function auth.jwt() returns jsonb language sql stable as $$ select jsonb_build_object('aal',current_setting('test.aal',true),'amr',coalesce(nullif(current_setting('test.amr',true),''),'[]')::jsonb) $$;
       grant usage on schema auth to authenticated;
     `);
     const migrate = file => db.exec(fs.readFileSync(path.resolve(__dirname, '../../supabase', file), 'utf8'));
@@ -35,6 +35,7 @@ async function main() {
     await db.query("insert into auth.users values ($1,'admin@example.test',now()),($2,'sports@example.test',now())", [admin, editor]);
     await db.query("insert into cse_members(user_id,role) values($1,'admin')", [admin]);
     await migrate('v14_1_accounts.sql'); await migrate('v14_1_accounts.sql');
+    await migrate('v15_migration.sql'); await migrate('v15_migration.sql');
     await db.query("select set_config('test.aal','aal2',false)");
     await login(admin);
     const grant = (email, role, scopes) => db.query('select cse_set_access($1,$2,$3)', [email,role,scopes]);
@@ -66,6 +67,25 @@ async function main() {
     await login(admin);
     await require('./v14-workflow.cjs')({db,login,scalar,admin,editor,viewer});
     await login(admin);
+    const link=(address,purpose)=>scalar('select cse15_link_target($1,$2,$3,$4)',[address,purpose,'editor',['Sports']]);
+    await assert.rejects(link('new@example.test','create'),/code administrateur/);
+    const factor=age=>db.query("select set_config('test.amr',$1,false)",[JSON.stringify([{method:'totp',timestamp:Math.floor(Date.now()/1000)-age}])]);
+    await factor(3600);await assert.rejects(link('new@example.test','create'),/code administrateur/);
+    await factor(0);
+    await db.query("select set_config('test.aal','aal1',false)");
+    await assert.rejects(link('new@example.test','create'),/code administrateur/);
+    await db.query("select set_config('test.aal','aal2',false)");
+    assert.equal(await link('new@example.test','create'),'invite');
+    await assert.rejects(link('new@example.test','create'),/existe déjà/);
+    assert.equal(await link('new@example.test','recover'),'invite');
+    assert.equal(await link('sports@example.test','recover'),'recovery');
+    await db.exec("select cse15_set_contact('Secrétariat du CSE')");
+    await login(editor); await assert.rejects(link('new@example.test','recover'),/code administrateur/);
+    await db.exec('set role anon'); assert.equal(await scalar('select cse15_contact()'),'Secrétariat du CSE');
+    await assert.rejects(db.exec("select cse15_set_contact('Autre')"),/permission denied/);
+    await login(admin);
+    await grant('new@example.test',null,null);
+    await assert.rejects(link('new@example.test','recover'),/non autorisé/);
     await grant('sports@example.test',null,null);
     await login(editor);
     assert.equal(await scalar('select count(*)::int from cse_activities'), 0);

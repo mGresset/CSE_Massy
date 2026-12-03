@@ -304,6 +304,7 @@
       var record=JSON.parse(JSON.stringify(entry));
       if (type==='issues' && record.sent) {
         record.sent.issue=newId;
+        (record.sent.edition || []).forEach(function (row) { row.id=mapped(row.id); });
         (record.sent.groups || []).forEach(function (group) { if (group.ids) group.ids=group.ids.map(mapped); });
       }
       out.workflow[type]['id:'+newId]=record;

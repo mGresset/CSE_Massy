@@ -25,8 +25,11 @@ module.exports=async function({send,evaluate,base,check,shot}){
       const path=new URL(input).pathname, args=JSON.parse(options.body||'{}');
       let data=null,status=200;
       const session=aal=>({access_token:'test.'+btoa(JSON.stringify({aal}))+'.test',refresh_token:'fixture-refresh',expires_at:4102444800});
-      if(path.endsWith('/functions/v1/cse-accounts')){sessionStorage.setItem('test-last-action',args.action);data={ok:true};}
-      else if(path.endsWith('/verify') && !path.includes('/factors/'))data=session('aal1');
+      if(path.endsWith('/cse15_contact'))data='Secrétariat du CSE · bureau A';
+      else if(path.endsWith('/verify') && !path.includes('/factors/')){
+        if(sessionStorage.getItem('used-'+args.token_hash))status=400;
+        else {sessionStorage.setItem('used-'+args.token_hash,'1');data=session('aal1');}
+      }
       else if(path.endsWith('/token')){if(!sessionStorage.getItem('test-password-set'))status=400;else data=session('aal1');}
       else if(path.endsWith('/user') && options.method==='PUT'){sessionStorage.setItem('test-password-set','1');data={id:'owner'};}
       else if(path.endsWith('/user'))data={id:'owner',email:'owner@example.test',factors:sessionStorage.getItem('test-enrolled')?[{id:'one',status:'verified',factor_type:'totp'}]:[]};
@@ -47,11 +50,10 @@ module.exports=async function({send,evaluate,base,check,shot}){
   check('14.1 · connexion et guide lisibles sur téléphone',await evaluate("const visible=s=>document.querySelector(s).getBoundingClientRect().height>0; return document.documentElement.scrollWidth<=321 && visible('.public-guide') && !visible('.mainnav') && document.querySelector('input[type=email]').offsetHeight===document.querySelector('input[type=password]').offsetHeight"));
   await shot('v141-connexion-mobile.png');
   await send('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
-  await click('Demander un accès');await fill(['Marie Exemple','marie@example.test','Sports']);await click('Transmettre ma demande');
-  await wait("sessionStorage.getItem('test-last-action')==='request' && document.querySelector('.auth-card')?.textContent.includes('Demande prise en compte')");
-  await click('Retour à la connexion');await click('Mot de passe oublié / première activation');await fill(['owner@example.test']);await click('Recevoir mon lien');
-  await wait("sessionStorage.getItem('test-last-action')==='recover' && document.querySelector('.auth-card')?.textContent.includes('Si cette adresse est autorisée')");
-  check('14.1 · demande d’accès et récupération depuis l’accueil',true);
+  await click('Contacter l’administrateur');
+  await wait("document.querySelector('.auth-card')?.textContent.includes('Secrétariat du CSE · bureau A')");
+  await click('Retour à la connexion');
+  check('V15 · seul le contact choisi est affiché avant connexion',await evaluate("return !document.querySelector('.auth-card').textContent.includes('Recevoir mon lien')"));
   await send('Page.navigate',{url:url+'&activation=1#activation=jeton-test&type=invite'});
   await click('Continuer');await wait("document.querySelector('.auth-card input[autocomplete=new-password]')");
   const phrase='fixture-'+Date.now();
@@ -59,17 +61,27 @@ module.exports=async function({send,evaluate,base,check,shot}){
   await wait("document.querySelector('.auth-qr')");await fill(['111111']);await click('Vérifier le code');
   await wait("document.querySelector('.auth-card')?.textContent.includes('Code refusé')");
   check('14.1 · administration verrouillée pendant l’enrôlement TOTP',await evaluate("return !CSE.app.access().role && CSE.app.p().items.length===0"));
-  await fill(['123456']);await click('Vérifier le code');await wait("window.CSE?.app?.access()?.role==='admin' && !document.querySelector('.auth-card') && document.querySelector('#main h1')");
+  await fill(['123456']);await click('Vérifier le code');await wait("window.CSE?.app?.access?.()?.role==='admin' && !document.querySelector('.auth-card') && document.querySelector('#main h1')");
   check('14.1 · invitation, création du mot de passe et double authentification',true);
   await evaluate("CSE.app.go('#/espace-partage');window.accountKey=CSE.store.KEY;sessionStorage.setItem('test-account-key',accountKey);CSE.app.p().workflow={items:{},issues:{}};CSE.store.saveNow()");
   await click('Se déconnecter');await wait("document.querySelector('dialog[open]')");
   await click('Rester connecté');await wait("!document.querySelector('dialog[open]')");
   check('14.1 · la déconnexion permet de conserver un travail local',await evaluate("return CSE.app.access().role==='admin' && !!CSE.app.p().workflow"));
+  await evaluate('window.beforeLogout=true');
   await click('Se déconnecter');await click('Effacer ma copie et quitter');
-  await wait("document.querySelector('.auth-card input[autocomplete=username]') && !sessionStorage.getItem('cse-studio-massy:v9:cloud-session')");
+  await wait("!window.beforeLogout && document.querySelector('.auth-card input[autocomplete=username]') && !sessionStorage.getItem('cse-studio-massy:v9:cloud-session')");
   check('14.1 · déconnexion, purge du cache et retour à la connexion',await evaluate("return !JSON.parse(localStorage.getItem(sessionStorage.getItem('test-account-key'))||'{}').workflow && localStorage.getItem('cse-studio-massy:v9:project')!==null"));
   await fill(['owner@example.test',phrase]);await click('Se connecter');await wait("document.querySelector('.auth-card input[autocomplete=one-time-code]')");
-  await fill(['123456']);await click('Vérifier le code');await wait("window.CSE?.app?.access()?.role==='admin' && document.querySelector('#main h1') && !document.querySelector('.auth-card')");
+  await fill(['123456']);await click('Vérifier le code');await wait("window.CSE?.app?.access?.()?.role==='admin' && document.querySelector('#main h1') && !document.querySelector('.auth-card')");
   check('14.1 · seconde connexion par mot de passe et code sans nouveau lien',true);
+  await send('Page.navigate',{url:url+'&recovery=1#activation=second-jeton&type=recovery'});
+  await click('Continuer');await wait("document.querySelector('.auth-card input[autocomplete=one-time-code]')");
+  await fill(['123456']);await click('Vérifier le code');
+  await wait("document.querySelector('.auth-card input[autocomplete=new-password]')");
+  await fill([phrase+'x',phrase+'x']);await click('Enregistrer mon mot de passe');
+  await wait("window.CSE?.app?.access?.()?.role==='admin' && !document.querySelector('.auth-card')");
+  await send('Page.navigate',{url:url+'&recovery=2#activation=second-jeton&type=recovery'});
+  await click('Continuer');await wait("document.querySelector('.auth-card')?.textContent.includes('déjà utilisé')");
+  check('V15 · récupération avec second facteur et lien déjà utilisé',true);
 };
 

@@ -1,5 +1,13 @@
 # Historique CSE Studio
 
+## V15.0.0 — Accès des membres et préparation du vendredi
+
+- L’accueil propose la connexion et les coordonnées publiques choisies par le CSE.
+- Un administrateur vérifie son second facteur pour générer un lien privé à usage unique et attribuer les droits du membre.
+- L’accueil ouvre la préparation du vendredi avec les commissions, les corrections, le contrôle final et l’export.
+- Chaque envoi consigné garde les fiches et tarifs du numéro pour la comparaison suivante. Les anciens envois restent consultables.
+- Le guide intégré détaille la mise à niveau, le déploiement de la fonction Supabase et la première activation sans domaine personnalisé.
+
 ## V14.1.0 — Connexion et approbation des membres
 
 - Connexion par mot de passe, invitation, récupération et demandes d’accès depuis l’accueil.

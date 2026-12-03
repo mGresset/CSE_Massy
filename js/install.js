@@ -14,7 +14,7 @@
   }
   var fromDisk=location.protocol==='file:';
   document.getElementById('install-local').hidden=!fromDisk;
-  var files=['schema.sql','v9_migration.sql','v13_migration.sql','v14_migration.sql','v14_1_accounts.sql'];
+  var files=['schema.sql','v9_migration.sql','v13_migration.sql','v14_migration.sql','v14_1_accounts.sql','v15_migration.sql'];
   form.onsubmit=async function(e){
     e.preventDefault();form.querySelector('button').disabled=true;
     urls.forEach(URL.revokeObjectURL);urls=[];result.replaceChildren();

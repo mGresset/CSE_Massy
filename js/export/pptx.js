@@ -164,7 +164,7 @@
       pptx.author = meta.author || 'CSE THALES LAS MASSY';
       pptx.company = meta.author || 'CSE THALES LAS MASSY';
       pptx.title = meta.title || 'MEL du CSE';
-      pptx.subject = 'Généré avec CSE Studio V14.1';
+      pptx.subject = 'Généré avec CSE Studio V15';
       pptx.lang = 'fr-FR';
       if (hasStandard) pptx.defineSlideMaster({ title: 'CSE_MEL', background: { color: 'FFFFFF' }, objects: [{ image: { x: 0, y: 0, w: inch(1200), h: inch(CSE.layout.BANNER_H), data: bd } }] });
       var warnings = [], images = {};

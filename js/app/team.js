@@ -139,21 +139,24 @@
   App.fridayTasks = fridayTasks;
   App.fridayPanel = function () {
     var p = App.p(), a = App.access(), ref = App.defaultRefDate();
-    if (a.configured && !App.canCreate() && a.role !== 'reviewer') return h('div');
+
     var matches = p.issues.filter(function (is) { return is.refDate === ref && !(is.cloudConflict && is.cloudConflict.localOnly); });
     var draft = matches.find(function (is) { return is.id === p.activeIssueId && !C.compose.isFrozen(is) && is.status !== 'archived'; }) ||
       matches.find(function (is) { return !C.compose.isFrozen(is) && is.status !== 'archived'; });
     var panel = h('section', {class:'card friday-panel'}, h('h2', {}, 'À préparer pour le ' + C.dates.fmtDay(ref)));
-    if (!draft && matches.some(C.compose.isFrozen)) { panel.appendChild(h('p', {}, 'Le MEL de ce vendredi a été publié. ', h('a', {href:'#/mels'}, 'Consulter les MEL'))); return panel; }
+    if (!draft && matches.some(C.compose.isFrozen)) { panel.appendChild(h('p', {}, 'Le MEL de ce vendredi a été publié. ', App.workflowLink(matches.find(C.compose.isFrozen)))); return panel; }
     var tasks = fridayTasks(p,ref,draft,function (it) { return App.canCompose() || a.role === 'reviewer' || App.canEditItem(it); });
-    panel.appendChild(h('p', {class:'small muted'}, (draft ? 'MEL en préparation' : 'Préparation du prochain MEL') + ' · ' + (App.canCompose() || a.role === 'reviewer' ? 'Toutes les commissions' : (a.commissions || []).join(', '))));
-    if (draft) panel.appendChild(App.workflowLink(draft));
+    var scope=App.canCompose() || a.role==='reviewer'?'Toutes les commissions':(a.commissions || []).join(', ') || 'Lecture seule';
+    panel.appendChild(h('p', {class:'small muted'}, (draft ? 'MEL en préparation' : 'Préparation du prochain MEL') + ' · ' + scope));
+    if (draft) panel.appendChild(h('a',{class:'btn primary',href:'#/suivi/'+encodeURIComponent(draft.id)},'Reprendre le MEL de vendredi'));
+    else if(App.canCompose()) panel.appendChild(h('button',{class:'btn primary',type:'button',onclick:function(){App.prepareFriday(ref);}},'Préparer le MEL de vendredi'));
     if (draft && App.canCompose()) {
       var problems = C.compose.audit(p,draft).filter(function (a) { return a.level === 'block' && !a.itemId; });
       if (problems.length) panel.appendChild(h('ul', {}, problems.map(function (problem) {
         return h('li', {}, h('a', {href:'#/mel/'+encodeURIComponent(draft.id), onclick:function () { App.composerSelect = problem.pageId || ''; }}, problem.msg), h('small', {}, 'Ouvrir le compositeur'));
       })));
     }
+    if(a.configured && !App.canCreate() && a.role!=='reviewer')return panel;
     if (!tasks.length) { panel.appendChild(h('p', {}, 'Aucune fiche à compléter ou à relire pour ce vendredi.')); return panel; }
     function row(t) { return h('li', {}, h('a', {href:itemLink(t.item)}, t.item.title || 'Fiche sans titre'), h('small', {}, [t.item.commission].concat(t.reasons).filter(Boolean).join(' · '))); }
     panel.appendChild(h('ul', {}, tasks.slice(0,5).map(row)));
